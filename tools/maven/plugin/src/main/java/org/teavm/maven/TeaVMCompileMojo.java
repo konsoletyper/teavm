@@ -198,6 +198,9 @@ public class TeaVMCompileMojo extends AbstractMojo {
     @Parameter(property = "teavm.asyncEnabled", defaultValue = "false")
     private boolean asyncEnabled;
 
+    @Parameter(property = "teavm.runtimeFiber", defaultValue = "true")
+    private boolean runtimeFiber = true;
+
     private void setupBuilder(BuildStrategy builder) throws MojoExecutionException {
         builder.setLog(new MavenTeaVMToolLog(getLog()));
         try {
@@ -231,6 +234,7 @@ public class TeaVMCompileMojo extends AbstractMojo {
             builder.setShortFileNames(shortFileNames);
             builder.setAssertionsRemoved(assertionsRemoved);
             builder.setAsyncEnabled(asyncEnabled);
+            builder.setRuntimeFiber(runtimeFiber);
         } catch (RuntimeException e) {
             throw new MojoExecutionException("Unexpected error occurred", e);
         }

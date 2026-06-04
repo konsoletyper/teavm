@@ -125,6 +125,7 @@ public class TeaVMTool {
     private boolean shortFileNames;
     private boolean assertionsRemoved;
     private boolean asyncEnabled;
+    private boolean runtimeFiber = true;
     private SourceMapBuilder wasmSourceMapWriter;
 
     public File getTargetDirectory() {
@@ -322,6 +323,10 @@ public class TeaVMTool {
         this.asyncEnabled = asyncEnabled;
     }
 
+    public void setRuntimeFiber(boolean runtimeFiber) {
+        this.runtimeFiber = runtimeFiber;
+    }
+
     public void setProgressListener(TeaVMProgressListener progressListener) {
         this.progressListener = progressListener;
     }
@@ -407,6 +412,7 @@ public class TeaVMTool {
         cTarget.setMaxHeapSize(maxHeapSize);
         cTarget.setLineNumbersGenerated(debugInformationGenerated);
         cTarget.setHeapDump(heapDump);
+        cTarget.setRuntimeFiber(runtimeFiber);
         cTarget.setObfuscated(obfuscated);
         cTarget.setStrict(strict);
         cTarget.setFileNames(shortFileNames

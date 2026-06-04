@@ -66,6 +66,7 @@ public class IncrementalCBuilder {
     private int minHeapSize = 4;
     private int maxHeapSize = 128;
     private boolean lineNumbersGenerated;
+    private boolean runtimeFiber = true;
     private String targetPath;
     private String externalTool;
     private String externalToolWorkingDir;
@@ -116,6 +117,10 @@ public class IncrementalCBuilder {
 
     public void setLineNumbersGenerated(boolean lineNumbersGenerated) {
         this.lineNumbersGenerated = lineNumbersGenerated;
+    }
+
+    public void setRuntimeFiber(boolean runtimeFiber) {
+        this.runtimeFiber = runtimeFiber;
     }
 
     public void setTargetPath(String targetPath) {
@@ -323,6 +328,7 @@ public class IncrementalCBuilder {
         CTarget cTarget = new CTarget(nameProvider);
         cTarget.setAstCache(astCache);
         cTarget.setStrict(true);
+        cTarget.setRuntimeFiber(runtimeFiber);
 
         TeaVM vm = new TeaVMBuilder(cTarget)
                 .setReferenceCache(referenceCache)

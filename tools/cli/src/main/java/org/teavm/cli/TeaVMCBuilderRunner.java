@@ -74,6 +74,11 @@ public class TeaVMCBuilderRunner {
                 .desc("Name of entry point function (main by default)")
                 .build());
         options.addOption(Option.builder()
+                .longOpt("no-runtime-fiber")
+                .desc("Transform async methods to state machines at compile time instead of switching threads "
+                        + "in runtime")
+                .build());
+        options.addOption(Option.builder()
                 .longOpt("external-tool")
                 .argName("path")
                 .hasArg()
@@ -119,6 +124,7 @@ public class TeaVMCBuilderRunner {
 
         builder.setLog(new ConsoleTeaVMToolLog(commandLine.hasOption('v')));
         builder.setLineNumbersGenerated(commandLine.hasOption('g'));
+        builder.setRuntimeFiber(!commandLine.hasOption("no-runtime-fiber"));
         if (commandLine.hasOption('e')) {
             builder.setMainFunctionName(commandLine.getOptionValue('e'));
         }

@@ -302,6 +302,13 @@ public class DaemonBuildStrategy implements BuildStrategy {
     }
 
     @Override
+    public void setRuntimeFiber(boolean runtimeFiber) {
+        if (!runtimeFiber) {
+            args.add("--no-runtime-fiber");
+        }
+    }
+
+    @Override
     public BuildResult build() throws BuildException {
         var command = new ArrayList<String>();
         command.add(javaCommand);

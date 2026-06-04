@@ -34,6 +34,7 @@ import org.teavm.platform.PlatformObject;
 import org.teavm.platform.PlatformRunnable;
 import org.teavm.runtime.Allocator;
 import org.teavm.runtime.EventQueue;
+import org.teavm.runtime.Fiber;
 import org.teavm.runtime.RuntimeArray;
 import org.teavm.runtime.RuntimeClass;
 import org.teavm.runtime.RuntimeObject;
@@ -47,11 +48,11 @@ public class TObject {
         Queue<PlatformRunnable> enteringThreads;
         NotifyListener firstNotifyListener;
         NotifyListener lastNotifyListener;
-        TThread owner;
+        Object owner;
         int count;
         int id;
 
-        Monitor(TThread owner) {
+        Monitor(Object owner) {
             this.owner = owner;
         }
     }
@@ -61,7 +62,7 @@ public class TObject {
     }
 
     static void monitorEnterSync(TObject o) {
-        var thread = TThread.currentThread();
+        var thread = lockOwner();
         if (o.monitor == null) {
             createMonitor(o, thread);
         }
@@ -74,7 +75,7 @@ public class TObject {
     }
 
     static void monitorExitSync(TObject o) {
-        var thread = TThread.currentThread();
+        var thread = lockOwner();
         if (o.isEmptyMonitor() || o.monitor.owner != thread) {
             throw new TIllegalMonitorStateException();
         }
@@ -89,7 +90,10 @@ public class TObject {
     }
 
     static void monitorEnter(TObject o, int count) {
-        var thread = TThread.currentThread();
+        var thread = lockOwner();
+        if (thread == null) {
+            return;
+        }
         if (o.monitor == null) {
             createMonitor(o, thread);
         }
@@ -103,7 +107,7 @@ public class TObject {
         }
     }
 
-    private static void createMonitor(TObject o, TThread thread) {
+    private static void createMonitor(TObject o, Object thread) {
         if (PlatformDetector.isWebAssemblyGC()) {
             int hashCode = o.wasmGCIdentity();
             o.monitor = new Monitor(thread);
@@ -125,9 +129,9 @@ public class TObject {
     }
 
     @Async
-    static native void monitorEnterWait(TObject o, int count, TThread thread);
+    static native void monitorEnterWait(TObject o, int count, Object thread);
 
-    static void monitorEnterWait(TObject o, int count, TThread thread, AsyncCallback<Void> callback) {
+    static void monitorEnterWait(TObject o, int count, Object thread, AsyncCallback<Void> callback) {
         if (o.monitor == null) {
             createMonitor(o, thread);
             o.monitor.count += count;
@@ -152,10 +156,13 @@ public class TObject {
     }
 
     static void monitorExit(TObject o) {
-        monitorExit(o, 1, TThread.currentThread());
+        monitorExit(o, 1, lockOwner());
     }
 
-    static void monitorExit(TObject o, int count, TThread thread) {
+    static void monitorExit(TObject o, int count, Object thread) {
+        if (thread == null) {
+            return;
+        }
         if (o.isEmptyMonitor() || o.monitor.owner != thread) {
             throw new TIllegalMonitorStateException();
         }
@@ -220,7 +227,7 @@ public class TObject {
     }
 
     static boolean holdsLock(TObject o) {
-        return o.monitor != null && o.monitor.owner == TThread.currentThread();
+        return o.monitor != null && o.monitor.owner == lockOwner();
     }
 
     @Rename("fakeInit")
@@ -441,22 +448,23 @@ public class TObject {
         if (TThread.interrupted()) {
             throw new TInterruptedException();
         }
-        waitImpl(timeout, nanos, TThread.currentThread());
+        waitImpl(timeout, nanos, TThread.currentThread(), lockOwner());
     }
 
     @Async
-    private native void waitImpl(long timeout, int nanos, TThread thread) throws TInterruptedException;
+    private native void waitImpl(long timeout, int nanos, TThread thread, Object lockOwner)
+            throws TInterruptedException;
 
-    final void waitImpl(long timeout, int nanos, TThread thread, AsyncCallback<Void> callback) {
+    final void waitImpl(long timeout, int nanos, TThread thread, Object lockOwner, AsyncCallback<Void> callback) {
         Monitor monitor = this.monitor;
-        var listener = new NotifyListener(this, callback, monitor.count, thread);
+        var listener = new NotifyListener(this, callback, monitor.count, thread, lockOwner);
         addNotifyListener(this, listener);
         thread.interruptHandler = listener;
         if (timeout > 0 || nanos > 0) {
             int timeoutToSchedule = timeout >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) timeout;
             listener.timerId = EventQueue.offer(listener, timeoutToSchedule + System.currentTimeMillis());
         }
-        monitorExit(this, monitor.count, thread);
+        monitorExit(this, monitor.count, lockOwner);
     }
 
     // Listener management lives in Object's own methods, since the Wasm backends rewrite access
@@ -500,6 +508,7 @@ public class TObject {
         final TObject obj;
         final AsyncCallback<Void> callback;
         final TThread currentThread;
+        final Object lockOwner;
         NotifyListener prev;
         NotifyListener next;
         boolean queued;
@@ -507,11 +516,12 @@ public class TObject {
         boolean performed;
         int lockCount;
 
-        NotifyListener(TObject obj, AsyncCallback<Void> callback, int lockCount, TThread thread) {
+        NotifyListener(TObject obj, AsyncCallback<Void> callback, int lockCount, TThread thread, Object lockOwner) {
             this.obj = obj;
             this.callback = callback;
             this.lockCount = lockCount;
             this.currentThread = thread;
+            this.lockOwner = lockOwner;
         }
 
         @Override
@@ -529,7 +539,7 @@ public class TObject {
                 currentThread.interruptHandler = null;
             }
             removeNotifyListener(obj, this);
-            monitorEnterWait(obj, lockCount, currentThread, callback);
+            monitorEnterWait(obj, lockCount, lockOwner, callback);
         }
 
         @Override
@@ -548,7 +558,7 @@ public class TObject {
         }
 
         private void reacquireThenFail() {
-            monitorEnterWait(obj, lockCount, currentThread, new AsyncCallback<>() {
+            monitorEnterWait(obj, lockCount, lockOwner, new AsyncCallback<>() {
                 @Override
                 public void complete(Void result) {
                     // As in the JDK, throwing InterruptedException clears the thread's interrupt status.
@@ -575,5 +585,9 @@ public class TObject {
 
     @Override
     protected void finalize() throws TThrowable {
+    }
+
+    private static Object lockOwner() {
+        return PlatformDetector.isC() ? Fiber.currentObj() : TThread.currentThread();
     }
 }

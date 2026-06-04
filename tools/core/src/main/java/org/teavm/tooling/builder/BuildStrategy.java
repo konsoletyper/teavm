@@ -103,5 +103,7 @@ public interface BuildStrategy {
 
     void setAsyncEnabled(boolean asyncEnabled);
 
+    void setRuntimeFiber(boolean runtimeFiber);
+
     BuildResult build() throws BuildException;
 }

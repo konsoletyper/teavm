@@ -22,6 +22,7 @@ import static org.teavm.junit.PropertyNames.C_LINE_NUMBERS;
 import static org.teavm.junit.PropertyNames.C_RUN_WRAPPER;
 import static org.teavm.junit.PropertyNames.C_SHORT_FILE_NAMES;
 import static org.teavm.junit.PropertyNames.OPTIMIZED;
+import static org.teavm.junit.PropertyNames.RUNTIME_FIBER;
 import static org.teavm.junit.TestUtil.resourceToFile;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -149,6 +150,7 @@ class CPlatformSupport extends TestPlatformSupport<CTarget> {
     private CTarget createCTarget() {
         CTarget cTarget = new CTarget(new CNameProvider());
         cTarget.setStrict(true);
+        cTarget.setRuntimeFiber(Boolean.parseBoolean(System.getProperty(RUNTIME_FIBER, "true")));
         cTarget.setLineNumbersGenerated(Boolean.parseBoolean(System.getProperty(C_LINE_NUMBERS, "false")));
         if (System.getProperty(C_SHORT_FILE_NAMES, "false").equals("true")) {
             cTarget.setFileNames(new ShorteningFileNameProvider(new SimpleFileNameProvider()));

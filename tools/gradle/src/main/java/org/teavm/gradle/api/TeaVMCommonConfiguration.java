@@ -34,6 +34,12 @@ public interface TeaVMCommonConfiguration {
     Property<Boolean> getAsyncEnabled();
 
     /**
+     * Whether threads are suspended and resumed by runtime ({@code true}, default) or by transforming async methods
+     * to state machines at compile time ({@code false}). Currently, only supported by C backend, others ignore it.
+     */
+    Property<Boolean> getRuntimeFiber();
+
+    /**
      * Whether Java assertions ({@code assert} statements) should be removed from generated code.
      * When enabled, classes and methods reachable only from assertions are not included into
      * the output either.

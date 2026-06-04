@@ -51,4 +51,9 @@ public final class PlatformDetector {
     public static boolean requiresOwnGC() {
         return false;
     }
+
+    @PlatformMarker(Platforms.RUNTIME_FIBER)
+    public static boolean isRuntimeFiber() {
+        return false;
+    }
 }

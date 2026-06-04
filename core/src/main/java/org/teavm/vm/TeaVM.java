@@ -463,7 +463,7 @@ public class TeaVM implements TeaVMHost, ServiceRepository {
         }
 
         target.setEntryPoint(entryPoint, entryPointName);
-        dependencyAnalyzer.setAsyncSupported(target.isAsyncSupported() && asyncEnabled);
+        dependencyAnalyzer.setAsyncSupported(target.isAsyncSupported() && (asyncEnabled || target.isAlwaysAsync()));
         dependencyAnalyzer.setInterruptor(() -> {
             int progress = dependencyAnalyzer.getReachableClasses().size();
             cancelled |= progressListener.progressReached(progress) != TeaVMProgressFeedback.CONTINUE;
@@ -626,6 +626,11 @@ public class TeaVM implements TeaVMHost, ServiceRepository {
             var methodDep = dependencyAnalyzer.getMethod(methodRef);
             if (methodDep == null || !methodDep.isUsed() || methodDep.getMethod() == null) {
                 continue;
+            }
+            if (target.isAlwaysAsync() && methodDep.getReference().getClassName().equals("java.lang.Object")) {
+                if (methodDep.getReference().getName().equals("monitorEnterWait")) {
+                    continue;
+                }
             }
             if (methodDep.getMethod().getAnnotations().get(Async.class.getName()) != null) {
                 diagnostics.error(new CallLocation(methodRef), "Method {{m0}} is async, but async "

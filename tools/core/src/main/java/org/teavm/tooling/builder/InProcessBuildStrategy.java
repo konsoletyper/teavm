@@ -77,6 +77,7 @@ public class InProcessBuildStrategy implements BuildStrategy {
     private boolean shortFileNames;
     private boolean assertionsRemoved;
     private boolean asyncEnabled;
+    private boolean runtimeFiber = true;
 
     @Override
     public void init() {
@@ -271,6 +272,11 @@ public class InProcessBuildStrategy implements BuildStrategy {
     }
 
     @Override
+    public void setRuntimeFiber(boolean runtimeFiber) {
+        this.runtimeFiber = runtimeFiber;
+    }
+
+    @Override
     public BuildResult build() throws BuildException {
         TeaVMTool tool = new TeaVMTool();
         tool.setProgressListener(progressListener);
@@ -309,6 +315,7 @@ public class InProcessBuildStrategy implements BuildStrategy {
         tool.setShortFileNames(shortFileNames);
         tool.setAssertionsRemoved(assertionsRemoved);
         tool.setAsyncEnabled(asyncEnabled);
+        tool.setRuntimeFiber(runtimeFiber);
 
         tool.getProperties().putAll(properties);
 
