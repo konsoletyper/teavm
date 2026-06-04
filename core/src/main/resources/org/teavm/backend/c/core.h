@@ -71,7 +71,7 @@ typedef struct TeaVM_Class {
 } TeaVM_Class;
 
 inline static int32_t teavm_primitiveKind(TeaVM_Class* cls) {
-    return (cls->flags >> 4) & 15;
+    return (cls->flags >> 5) & 15;
 }
 
 inline static int32_t teavm_enumConstantCount(TeaVM_Class* cls) {
@@ -115,6 +115,7 @@ typedef struct TeaVM_String {
 
 extern char* teavm_beforeClasses;
 extern TeaVM_Object* teavm_getClassObject(TeaVM_Class* cls);
+extern int32_t teavm_initClassBootstrapped;
 
 extern void* teavm_throwClassCastException();
 extern void teavm_throwNullPointerException();

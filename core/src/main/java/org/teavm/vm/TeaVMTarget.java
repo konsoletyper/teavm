@@ -62,6 +62,10 @@ public interface TeaVMTarget {
 
     boolean isAsyncSupported();
 
+    default boolean isAlwaysAsync() {
+        return false;
+    }
+
     default InliningFilterFactory getInliningFilter() {
         return InliningFilterFactory.DEFAULT;
     }

@@ -463,7 +463,7 @@ public class TeaVM implements TeaVMHost, ServiceRepository {
         }
 
         target.setEntryPoint(entryPoint, entryPointName);
-        dependencyAnalyzer.setAsyncSupported(target.isAsyncSupported() && asyncEnabled);
+        dependencyAnalyzer.setAsyncSupported(target.isAsyncSupported() && (asyncEnabled || target.isAlwaysAsync()));
         dependencyAnalyzer.setInterruptor(() -> {
             int progress = dependencyAnalyzer.getReachableClasses().size();
             cancelled |= progressListener.progressReached(progress) != TeaVMProgressFeedback.CONTINUE;
@@ -476,7 +476,7 @@ public class TeaVM implements TeaVMHost, ServiceRepository {
             dependencyAnalyzer.addDependencyListener(new StdlibDependencyListener());
         }
         dependencyAnalyzer.processDependencies();
-        if (!asyncEnabled) {
+        if (!asyncEnabled && !target.isAlwaysAsync()) {
             reportAsyncMethods();
         }
         if (wasCancelled() || !diagnostics.getSevereProblems().isEmpty()) {

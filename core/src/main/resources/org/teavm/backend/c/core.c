@@ -1,6 +1,7 @@
 #include "runtime.h"
 #include "time.h"
 #include "fiber.h"
+#include "edt.h"
 #include "string.h"
 #include "definitions.h"
 #include "core_gen.h"
@@ -25,6 +26,7 @@
 #endif
 
 char *teavm_beforeClasses;
+int32_t teavm_initClassBootstrapped;
 
 double teavm_rand() {
     return rand() / ((double) RAND_MAX + 1);
@@ -37,7 +39,7 @@ void teavm_beforeInit() {
         setlocale (LC_ALL, "");
     #endif
 
-    teavm_initFiber();
+    teavm_edt_init();
     teavm_initTime();
 }
 

@@ -362,7 +362,7 @@ FILE* teavm_gc_openDumpFile(wchar_t* name) {
                     }
                 } else {
                     while (cls != NULL) {
-                        int32_t kind = (cls->flags >> 1) & 7;
+                        int32_t kind = (cls->flags >> 2) & 7;
                         if (kind == 1) {
                             TeaVM_Reference* reference = (TeaVM_Reference*) obj;
                             teavm_verify(reference->next);

@@ -16,18 +16,21 @@
 package org.teavm.runtime;
 
 import org.teavm.interop.Address;
+import org.teavm.interop.Import;
 import org.teavm.interop.Structure;
 import org.teavm.interop.Unmanaged;
 import org.teavm.interop.c.Name;
 import org.teavm.interop.c.Native;
+import org.teavm.interop.c.Variable;
 
 @Native
 @Name("TeaVM_Class")
 public class RuntimeClass extends Structure {
     public static final int INITIALIZED = 1;
-    public static final int VM_TYPE_SHIFT = 1;
+    public static final int INITIALIZING = 2;
+    public static final int VM_TYPE_SHIFT = 2;
     public static final int VM_TYPE_MASK = 7;
-    public static final int PRIMITIVE_TYPE_SHIFT = 4;
+    public static final int PRIMITIVE_TYPE_SHIFT = 5;
     public static final int PRIMITIVE_TYPE_MASK = 15;
 
     public static final int VM_TYPE_REGULAR = 0;
@@ -74,4 +77,41 @@ public class RuntimeClass extends Structure {
 
     @Unmanaged
     public static native RuntimeClass first();
+
+    public static void initializeClass(RuntimeClass cls, InitFunction clinit) {
+        if (!lockingEnabled()) {
+            if ((cls.flags & (INITIALIZING | INITIALIZED)) != 0) {
+                return;
+            }
+            cls.flags |= INITIALIZING;
+            clinit.run();
+            cls.flags |= INITIALIZED;
+            return;
+        }
+        Object lock = getClassObject(cls);
+        synchronized (lock) {
+            if ((cls.flags & INITIALIZED) != 0) {
+                return;
+            }
+            if ((cls.flags & INITIALIZING) != 0) {
+                return;
+            }
+            cls.flags |= INITIALIZING;
+            try {
+                clinit.run();
+            } catch (Throwable e) {
+                cls.flags = cls.flags & ~INITIALIZING;
+                throw e instanceof Error ? (Error) e : new ExceptionInInitializerError(e);
+            }
+            cls.flags |= INITIALIZED;
+        }
+    }
+
+    @Import(name = "teavm_getClassObject")
+    private static native Object getClassObject(RuntimeClass cls);
+
+    @Unmanaged
+    @Variable
+    @Import(name = "teavm_initClassBootstrapped")
+    private static native boolean lockingEnabled();
 }

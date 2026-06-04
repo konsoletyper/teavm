@@ -65,6 +65,7 @@ import org.teavm.model.util.ReflectionUtil;
 import org.teavm.reflection.AnnotationGenerationHelper;
 import org.teavm.reflection.ReflectionDependencyListener;
 import org.teavm.runtime.CallSite;
+import org.teavm.runtime.InitFunction;
 import org.teavm.runtime.RuntimeArray;
 import org.teavm.runtime.RuntimeClass;
 import org.teavm.runtime.RuntimeObject;
@@ -448,12 +449,11 @@ public class ClassGenerator {
         String classInstanceName = context.getNames().forClassInstance(ValueType.object(cls.getName()));
         String clinitName = context.getNames().forMethod(
                 new MethodReference(cls.getName(), "<clinit>", ValueType.VOID));
+        includes.includeClass(RuntimeClass.class.getName());
         codeWriter.print("TeaVM_Class* cls = (TeaVM_Class*) &").print(classInstanceName).println(";");
-        codeWriter.println("if (!(cls->flags & INT32_C(" + RuntimeClass.INITIALIZED + "))) {").indent();
-        codeWriter.println("cls->flags |= INT32_C(" + RuntimeClass.INITIALIZED + ");");
-        codeWriter.print(clinitName).println("();");
-        codeWriter.outdent().println("}");
-
+        codeWriter.println("void* clsObj = teavm_getClassObject(cls);");
+        codeWriter.println(context.getNames().forMethod(new MethodReference(RuntimeClass.class, "initializeClass",
+                RuntimeClass.class, InitFunction.class, void.class)) + "(cls, &" + clinitName + ");");
         codeWriter.outdent().println("}");
     }
 
