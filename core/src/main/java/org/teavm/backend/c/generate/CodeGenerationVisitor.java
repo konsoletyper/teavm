@@ -119,9 +119,9 @@ public class CodeGenerationVisitor implements ExprVisitor, StatementVisitor {
             "allocateMultiArray", RuntimeClass.class, Address.class, int.class, RuntimeArray.class);
     private static final MethodReference THROW_EXCEPTION_METHOD = new MethodReference(ExceptionHandling.class,
             "throwException", Throwable.class, void.class);
-    private static final MethodReference MONITOR_ENTER = new MethodReference(Object.class, "monitorEnter",
+    static final MethodReference MONITOR_ENTER = new MethodReference(Object.class, "monitorEnter",
             Object.class, void.class);
-    private static final MethodReference MONITOR_EXIT = new MethodReference(Object.class, "monitorExit",
+    static final MethodReference MONITOR_EXIT = new MethodReference(Object.class, "monitorExit",
             Object.class, void.class);
     private static final MethodReference MONITOR_ENTER_SYNC = new MethodReference(Object.class, "monitorEnterSync",
             Object.class, void.class);
@@ -1542,7 +1542,7 @@ public class CodeGenerationVisitor implements ExprVisitor, StatementVisitor {
             withCallSite();
         }
 
-        MethodReference methodRef = async ? MONITOR_ENTER : MONITOR_ENTER_SYNC;
+        MethodReference methodRef = MONITOR_ENTER;
         classContext.importMethod(methodRef, true);
         writer.print(names.forMethod(methodRef)).print("(");
         statement.getObjectRef().acceptVisitor(this);
@@ -1566,7 +1566,7 @@ public class CodeGenerationVisitor implements ExprVisitor, StatementVisitor {
             withCallSite();
         }
 
-        MethodReference methodRef = async ? MONITOR_EXIT : MONITOR_EXIT_SYNC;
+        MethodReference methodRef = MONITOR_EXIT;
         classContext.importMethod(methodRef, true);
         writer.print(names.forMethod(methodRef)).print("(");
         statement.getObjectRef().acceptVisitor(this);

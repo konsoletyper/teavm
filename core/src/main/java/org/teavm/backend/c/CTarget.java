@@ -119,7 +119,6 @@ import org.teavm.backend.lowlevel.dependency.StringsDependencyListener;
 import org.teavm.backend.lowlevel.dependency.WeakReferenceDependencyListener;
 import org.teavm.backend.lowlevel.generate.NameProvider;
 import org.teavm.backend.lowlevel.generate.NameProviderWithSpecialNames;
-import org.teavm.backend.lowlevel.transform.CoroutineTransformation;
 import org.teavm.backend.lowlevel.transform.WeakReferenceTransformation;
 import org.teavm.cache.EmptyMethodNodeCache;
 import org.teavm.cache.MethodNodeCache;
@@ -159,18 +158,19 @@ import org.teavm.model.transformation.BoundCheckInsertion;
 import org.teavm.model.transformation.ClassPatch;
 import org.teavm.model.transformation.DivisionCheckInsertion;
 import org.teavm.model.transformation.NullCheckInsertion;
-import org.teavm.model.util.AsyncMethodFinder;
 import org.teavm.model.util.DefaultVariableCategoryProvider;
 import org.teavm.model.util.VariableCategoryProvider;
 import org.teavm.reflection.AnnotationGenerationHelper;
 import org.teavm.reflection.ReflectionDependencyListener;
 import org.teavm.runtime.Allocator;
+import org.teavm.runtime.CFiber;
 import org.teavm.runtime.CallSite;
 import org.teavm.runtime.CallSiteLocation;
 import org.teavm.runtime.EventQueue;
 import org.teavm.runtime.ExceptionHandling;
 import org.teavm.runtime.Fiber;
 import org.teavm.runtime.GC;
+import org.teavm.runtime.InitFunction;
 import org.teavm.runtime.RuntimeArray;
 import org.teavm.runtime.RuntimeClass;
 import org.teavm.runtime.RuntimeObject;
@@ -197,7 +197,8 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
             "heaptrace.h", "log.c", "log.h", "memory.c", "memory.h", "references.c", "references.h",
             "resource.c", "resource.h", "runtime.h", "stack.c", "stack.h", "string.c", "string.h",
             "stringhash.c", "stringhash.h", "time.c", "time.h", "virtcall.c", "virtcall.h",
-            "arrayclass.c", "arrayclass.h", "uchar.h", "reflection.c", "reflection.h", "proxy.h"
+            "arrayclass.c", "arrayclass.h", "uchar.h", "reflection.c", "reflection.h", "proxy.h",
+            "edt.h", "edt.c"
     };
 
     private TeaVMTargetController controller;
@@ -217,14 +218,13 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
     private List<IntrinsicFactory> intrinsicFactories = new ArrayList<>();
     private List<GeneratorFactory> generatorFactories = new ArrayList<>();
     private Characteristics characteristics;
-    private Set<MethodReference> asyncMethods;
-    private boolean hasThreads;
     private MethodNodeCache astCache = EmptyMethodNodeCache.INSTANCE;
     private boolean incremental;
     private boolean lineNumbersGenerated;
     private SimpleStringPool stringPool;
     private boolean heapDump;
     private boolean obfuscated;
+    private boolean runtimeFiber = true;
     private List<CallSiteDescriptor> callSites = new ArrayList<>();
     private ReflectionDependencyListener reflection;
     private ProxyIntrinsicContext proxyContext;
@@ -272,6 +272,10 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
 
     public void setFileNames(FileNameProvider fileNames) {
         this.fileNames = fileNames;
+    }
+
+    public void setRuntimeFiber(boolean runtimeFiber) {
+        this.runtimeFiber = runtimeFiber;
     }
 
     @Override
@@ -380,13 +384,14 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
                 dependencyAnalyzer.linkField(field.getReference());
             }
         }
+        dependencyAnalyzer.linkMethod(new MethodReference(RuntimeClass.class, "initializeClass", RuntimeClass.class,
+                InitFunction.class, void.class)).use();
 
-        dependencyAnalyzer.linkMethod(new MethodReference(Fiber.class, "isPresentAndResuming", Fiber.class,
-                boolean.class)).use();
-        dependencyAnalyzer.linkMethod(new MethodReference(Fiber.class, "isPresentAndSuspending", Fiber.class,
-                boolean.class)).use();
-        dependencyAnalyzer.linkMethod(new MethodReference(Fiber.class, "current", Fiber.class)).use();
-        dependencyAnalyzer.linkMethod(new MethodReference(Fiber.class, "startMain", String[].class, void.class)).use();
+        var startMain = dependencyAnalyzer.linkMethod(new MethodReference(CFiber.class, "startMain", String[].class,
+                void.class));
+        startMain.propagate(0, String[].class);
+        startMain.getVariable(0).getArrayItem().propagate(dependencyAnalyzer.getType(ValueType.parse(String.class)));
+        startMain.use();
         dependencyAnalyzer.linkMethod(new MethodReference(EventQueue.class, "process", void.class)).use();
 
         ClassReader fiberClass = dependencyAnalyzer.getClassSource().get(Fiber.class.getName());
@@ -412,16 +417,15 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
         }
         reflection = new ReflectionDependencyListener(reflectionSuppliers, new AnnotationGenerationHelper());
         dependencyAnalyzer.addDependencyListener(reflection);
+
+        dependencyAnalyzer.linkMethod(new MethodReference(Object.class, "monitorEnter", Object.class, void.class))
+                .use();
+        dependencyAnalyzer.linkMethod(new MethodReference(Object.class, "monitorExit", Object.class, void.class))
+                .use();
     }
 
     @Override
     public void analyzeBeforeOptimizations(ListableClassReaderSource classSource) {
-        AsyncMethodFinder asyncFinder = new AsyncMethodFinder(controller.getDependencyInfo().getCallGraph(),
-                controller.getDependencyInfo());
-        asyncFinder.find(classSource);
-        asyncMethods = new HashSet<>(asyncFinder.getAsyncMethods());
-        asyncMethods.addAll(asyncFinder.getAsyncFamilyMethods());
-        hasThreads = asyncFinder.hasAsyncMethods();
     }
 
     @Override
@@ -440,8 +444,6 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
     @Override
     public void afterOptimizations(Program program, MethodReader method) {
         classInitializerEliminator.apply(program);
-        new CoroutineTransformation(controller.getUnprocessedClassSource(), asyncMethods, hasThreads)
-                .apply(program, method.getReference());
         var shadowStackTransformer = !incremental
                 ? this.shadowStackTransformer
                 : new ShadowStackTransformer(characteristics);
@@ -526,7 +528,7 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
         var context = new GenerationContext(vtableProvider, characteristics,
                 controller.getDependencyInfo(), stringPool, nameProvider, fileNames,
                 controller.getDiagnostics(), classes, controller.getUnprocessedClassSource(), hierarchy, intrinsics,
-                generators, asyncMethods::contains, buildTarget, controller.getClassInitializerInfo(), incremental,
+                generators, m -> false, buildTarget, controller.getClassInitializerInfo(), incremental,
                 vmAssertions, vmAssertions || heapDump, obfuscated, types, typeLiterals, metadataRequirements);
         for (var clsName : classes.getClassNames()) {
             types.add(ValueType.object(clsName));
@@ -1184,6 +1186,7 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
         files.add("callsites.c");
         files.add("core.c");
         files.add("date.c");
+        files.add("edt.c");
         files.add("fiber.c");
         files.add("file.c");
         files.add("heapdump.c");
@@ -1291,10 +1294,7 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
             CodeGeneratorUtil.writeTypeReference(writer, context, includes, type);
             writer.println(");");
         }
-        if (context.getClassInitializerInfo().isDynamicInitializer("java.lang.String")) {
-            writer.println(context.getNames().forClassInitializer("java.lang.String") + "();");
-        }
-        generateFiberStart(classContext, writer);
+        generateFiberStart(classContext, writer, includes);
 
         writer.println("return 0;");
 
@@ -1344,14 +1344,11 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
         writer.println("teavm_initClasses();");
     }
 
-    private void generateFiberStart(ClassGenerationContext context, CodeWriter writer) {
+    private void generateFiberStart(ClassGenerationContext context, CodeWriter writer, IncludeManager includes) {
         NameProvider names = context.getContext().getNames();
-        MethodReference startRef = new MethodReference(Fiber.class, "startMain", String[].class, void.class);
-        MethodReference processRef = new MethodReference(EventQueue.class, "process", void.class);
+        MethodReference startRef = new MethodReference(CFiber.class, "startMain", String[].class, void.class);
         context.importMethod(startRef, true);
-        context.importMethod(processRef, true);
         writer.println(names.forMethod(startRef) + "(teavm_parseArguments(argc, argv));");
-        writer.println(names.forMethod(processRef) + "();");
     }
 
     class FiberIntrinsic implements Intrinsic {
@@ -1385,11 +1382,20 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
 
     @Override
     public String[] getPlatformTags() {
-        return new String[] { Platforms.C, Platforms.LOW_LEVEL, Platforms.OWN_GC };
+        var result = new ArrayList<>(List.of(Platforms.C, Platforms.LOW_LEVEL, Platforms.OWN_GC));
+        if (runtimeFiber) {
+            result.add(Platforms.RUNTIME_FIBER);
+        }
+        return result.toArray(new String[0]);
     }
 
     @Override
     public boolean isAsyncSupported() {
+        return true;
+    }
+
+    @Override
+    public boolean isAlwaysAsync() {
         return true;
     }
 

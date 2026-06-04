@@ -16,6 +16,7 @@
 package org.teavm.runtime;
 
 import java.util.Arrays;
+import org.teavm.classlib.PlatformDetector;
 import org.teavm.interop.AsyncCallback;
 import org.teavm.interop.StaticInit;
 import org.teavm.interop.Unmanaged;
@@ -44,7 +45,7 @@ public final class Fiber {
     private boolean isPendingResume;
     private boolean daemon;
 
-    private static Fiber current;
+    static Fiber current;
     private static PendingCall lastPendingCall;
 
     public Object threadObject;
@@ -194,6 +195,36 @@ public final class Fiber {
     }
 
     @Unmanaged
+    public static Object currentThread() {
+        if (PlatformDetector.isRuntimeFiber() && PlatformDetector.isC()) {
+            return CFiber.currentThread();
+        }
+        return current.threadObject;
+    }
+
+    @Unmanaged
+    public static Object currentObj() {
+        return PlatformDetector.isC() ? CFiber.currentObj() : Thread.currentThread();
+    }
+
+    @Unmanaged
+    public static void pinThread(Object thread) {
+        if (PlatformDetector.isC()) {
+            CFiber.pinThread(thread);
+        } else {
+            current.threadObject = thread;
+        }
+    }
+
+    @Unmanaged
+    public static void increaseUserFiberCount() {
+        if (PlatformDetector.isC()) {
+            CFiber.increaseUserFiberCount();
+        }
+        userThreadCount++;
+    }
+
+    @Unmanaged
     public boolean isSuspending() {
         return state == STATE_SUSPENDING;
     }
@@ -254,6 +285,9 @@ public final class Fiber {
     }
 
     public static Object suspend(AsyncCall call) throws Throwable {
+        if (PlatformDetector.isC()) {
+            return CFiber.suspend(call);
+        }
         Fiber fiber = current();
         if (fiber == null) {
             throw new IllegalStateException("Suspension point reached from non-threading context "
@@ -354,7 +388,11 @@ public final class Fiber {
     }
 
     public static void start(FiberRunner runner, boolean daemon) {
-        new Fiber(runner, daemon).start();
+        if (PlatformDetector.isC()) {
+            CFiber.startFiber(runner, daemon);
+        } else {
+            new Fiber(runner, daemon).start();
+        }
     }
 
     static void startMain(String[] args) {

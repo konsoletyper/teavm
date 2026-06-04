@@ -63,11 +63,9 @@ public class TThread extends TObject implements TRunnable {
     public void start() {
         if (PlatformDetector.isLowLevel() || PlatformDetector.isWebAssemblyGC()) {
             boolean daemon = this.daemon;
-            if (!daemon) {
-                Fiber.userThreadCount++;
-            }
+            Fiber.increaseUserFiberCount();
             EventQueue.offer(() -> Fiber.start(() -> {
-                Fiber.current().threadObject = this;
+                Fiber.pinThread(this);
                 runThread();
             }, daemon));
         } else {
@@ -130,8 +128,7 @@ public class TThread extends TObject implements TRunnable {
     private static TThread currentThreadImpl() {
         Object thread;
         if (PlatformDetector.isLowLevel() || PlatformDetector.isWebAssemblyGC()) {
-            var fiber = Fiber.current();
-            thread = fiber != null ? fiber.threadObject : null;
+            thread = Fiber.currentThread();
         } else {
             thread = Platform.getThreadObject();
         }
