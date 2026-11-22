@@ -239,6 +239,81 @@ public class AsyncTest {
         dummySyncStaticMethod();
     }
 
+    @Test
+    @AsyncEnabled
+    public void earlyExitFromSuspendingThenArm() {
+        assertEquals(1, choose(true, true));
+        assertEquals(2, choose(true, false));
+        assertEquals(3, choose(false, true));
+        assertEquals(3, choose(false, false));
+    }
+
+    private int choose(boolean first, boolean early) {
+        int result;
+        done: {
+            if (first) {
+                returnSamePrimitive(-1);
+                result = 1;
+                if (early) {
+                    break done;
+                }
+                result = 2;
+            } else {
+                result = 3;
+            }
+        }
+        return result;
+    }
+
+    @Test
+    @AsyncEnabled
+    public void earlyExitFromNestedSuspendingThenArm() {
+        assertEquals(1, chooseNested(true, true, true));
+        assertEquals(2, chooseNested(true, true, false));
+        assertEquals(3, chooseNested(true, false, true));
+        assertEquals(3, chooseNested(true, false, false));
+        assertEquals(4, chooseNested(false, true, true));
+        assertEquals(4, chooseNested(false, true, false));
+        assertEquals(4, chooseNested(false, false, true));
+        assertEquals(4, chooseNested(false, false, false));
+    }
+
+    private int chooseNested(boolean outer, boolean inner, boolean early) {
+        int result;
+        done: {
+            if (outer) {
+                if (inner) {
+                    returnSamePrimitive(-1);
+                    result = 1;
+                    if (early) {
+                        break done;
+                    }
+                    result = 2;
+                } else {
+                    result = returnSamePrimitive(3);
+                }
+            } else {
+                result = returnSamePrimitive(4);
+            }
+        }
+        return result;
+    }
+
+    @Test
+    @AsyncEnabled
+    public void valueProducingNestedSuspendingConditional() {
+        assertEquals(11, chooseValue(true, true));
+        assertEquals(12, chooseValue(true, false));
+        assertEquals(13, chooseValue(false, true));
+        assertEquals(13, chooseValue(false, false));
+    }
+
+    private int chooseValue(boolean outer, boolean inner) {
+        // The left operand remains on the stack while the nested conditional suspends.
+        return returnSamePrimitive(10)
+                + (outer ? (inner ? returnSamePrimitive(1) : returnSamePrimitive(2)) : returnSamePrimitive(3));
+    }
+
     private static synchronized void dummySyncStaticMethod() {
     }
 
