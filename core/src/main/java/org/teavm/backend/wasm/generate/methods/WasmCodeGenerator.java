@@ -148,6 +148,7 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
     // For each variable defined by a constant: emitter of this constant. Such instructions are not emitted
     // at the place of definition, instead, constant is materialized at each usage
     private ConstantEmitter[] constants;
+    private boolean[] nullConstants;
     private UsageExtractor usageExtractor = new UsageExtractor();
     private List<Variable> handlerPhiValues = new ArrayList<>();
     private List<Variable> handlerPhiReceivers = new ArrayList<>();
@@ -200,6 +201,7 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
         branchConditionCounts = new int[program.variableCount()];
         comparisons = new Comparison[program.variableCount()];
         constants = new ConstantEmitter[program.variableCount()];
+        nullConstants = new boolean[program.variableCount()];
         for (var block : program.getBasicBlocks()) {
             for (var tryCatch : block.getTryCatchBlocks()) {
                 exceptionHandlers[tryCatch.getHandler().getIndex()] = true;
@@ -249,6 +251,7 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
         branchConditionCounts = null;
         comparisons = null;
         constants = null;
+        nullConstants = null;
         targetPhis.clear();
         this.currentMethod = null;
         this.currentProgram = null;
@@ -500,6 +503,7 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
         var wasmType = context.typeMapper().mapType(type != null
                 ? type.valueType
                 : ValueType.object("java.lang.Object"));
+        nullConstants[insn.getReceiver().getIndex()] = true;
         emitConstant(insn.getReceiver(), wasmType == WasmType.INT32
                 ? b -> b.i32Const(0)
                 : b -> b.nullConst((WasmType.Reference) wasmType));
@@ -1624,6 +1628,8 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
             var wasmType = context.classInfoProvider().getClassInfo(type).getStructure().getNonNullReference();
             emitLocal(builder, insn.getValue());
             builder.test(wasmType);
+        } else if (nullConstants[insn.getValue().getIndex()]) {
+            builder.i32Const(0);
         } else {
             var block = builder.block(WasmType.INT32);
 

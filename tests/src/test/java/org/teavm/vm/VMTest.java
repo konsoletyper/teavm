@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.util.ArrayList;
@@ -982,6 +983,16 @@ public class VMTest {
         assertEquals(Double.POSITIVE_INFINITY, 1 / -doubles[1], 0);
         assertEquals(Float.NEGATIVE_INFINITY, 1 / -floats[0], 0);
         assertEquals(Float.POSITIVE_INFINITY, 1 / -floats[1], 0);
+    }
+    
+    @Test
+    public void instanceOfNull() {
+        assertFalse(nullObj() instanceof String);
+        assertNull((String) nullObj());
+    }
+    
+    private Object nullObj() {
+        return null;
     }
 
     private static int readHolderValueAfterException() {
