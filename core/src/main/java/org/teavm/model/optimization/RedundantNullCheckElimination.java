@@ -23,16 +23,19 @@ import org.teavm.model.instructions.AssignInstruction;
 import org.teavm.model.instructions.NullCheckInstruction;
 import org.teavm.model.util.ProgramUtils;
 
-public class RedundantNullCheckElimination implements NullnessAwareOptimization {
+public class RedundantNullCheckElimination implements MethodOptimization {
     @Override
-    public boolean optimize(NullnessInformation nullness, MethodOptimizationContext context, Program program) {
+    public boolean optimize(MethodOptimizationContext context, Program program) {
+        NullnessInformation nullness = NullnessInformation.build(program, context.getMethod().getDescriptor());
+
         boolean hasChanges = false;
         for (BasicBlock block : program.getBasicBlocks()) {
             for (Instruction instruction : block) {
-                if (!(instruction instanceof NullCheckInstruction nullCheck)) {
+                if (!(instruction instanceof NullCheckInstruction)) {
                     continue;
                 }
 
+                NullCheckInstruction nullCheck = (NullCheckInstruction) instruction;
                 if (nullness.isSynthesized(nullCheck.getReceiver())) {
                     continue;
                 }
@@ -58,6 +61,11 @@ public class RedundantNullCheckElimination implements NullnessAwareOptimization 
             }
         }
 
+        if (hasChanges) {
+            new UnreachableBasicBlockEliminator().optimize(program, context.getMethod().parameterCount());
+        }
+
+        nullness.dispose();
         return hasChanges;
     }
 }

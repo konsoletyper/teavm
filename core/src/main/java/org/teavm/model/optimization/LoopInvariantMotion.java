@@ -47,14 +47,16 @@ import org.teavm.model.util.InstructionVariableMapper;
 import org.teavm.model.util.ProgramUtils;
 import org.teavm.model.util.UsageExtractor;
 
-public class LoopInvariantMotion implements NullnessAwareOptimization {
+public class LoopInvariantMotion implements MethodOptimization {
     private int[] preheaders;
     private LoopGraph graph;
     private DominatorTree dom;
     private Program program;
 
     @Override
-    public boolean optimize(NullnessInformation nullness, MethodOptimizationContext context, Program program) {
+    public boolean optimize(MethodOptimizationContext context, Program program) {
+        NullnessInformation nullness = NullnessInformation.build(program, context.getMethod().getDescriptor());
+
         boolean affected = false;
         this.program = program;
         graph = new LoopGraph(ProgramUtils.buildControlFlowGraph(program));
@@ -143,7 +145,6 @@ public class LoopInvariantMotion implements NullnessAwareOptimization {
                     Instruction constInsn = constantInstructions[use.getIndex()];
                     if (constInsn != null) {
                         constInsn.acceptVisitor(constantCopier);
-                        constantCopier.copy.setLocation(constInsn.getLocation());
                         newInstructions.add(constantCopier.copy);
                         if (variableMap == null) {
                             variableMap = new Variable[program.variableCount()];
@@ -168,6 +169,7 @@ public class LoopInvariantMotion implements NullnessAwareOptimization {
             }
         }
 
+        nullness.dispose();
         return affected;
     }
 

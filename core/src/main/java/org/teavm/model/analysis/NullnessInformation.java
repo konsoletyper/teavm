@@ -45,15 +45,15 @@ public class NullnessInformation {
     }
 
     public boolean isNotNull(Variable variable) {
-        return variable.getIndex() < nullnessArray.length && nullnessArray[variable.getIndex()] == Nullness.NOT_NULL;
+        return nullnessArray[variable.getIndex()] == Nullness.NOT_NULL;
     }
 
     public boolean isNull(Variable variable) {
-        return variable.getIndex() < nullnessArray.length && nullnessArray[variable.getIndex()] == Nullness.NULL;
+        return nullnessArray[variable.getIndex()] == Nullness.NULL;
     }
 
     public boolean isSynthesized(Variable variable) {
-        return variable.getIndex() < synthesizedVariables.size() && synthesizedVariables.get(variable.getIndex());
+        return synthesizedVariables.get(variable.getIndex());
     }
 
     public void dispose() {

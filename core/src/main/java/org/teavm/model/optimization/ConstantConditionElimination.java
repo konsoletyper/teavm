@@ -17,6 +17,7 @@ package org.teavm.model.optimization;
 
 import org.teavm.model.BasicBlock;
 import org.teavm.model.Instruction;
+import org.teavm.model.MethodDescriptor;
 import org.teavm.model.Phi;
 import org.teavm.model.Program;
 import org.teavm.model.analysis.NullnessInformation;
@@ -28,16 +29,20 @@ import org.teavm.model.instructions.IntegerConstantInstruction;
 import org.teavm.model.instructions.JumpInstruction;
 import org.teavm.model.util.TransitionExtractor;
 
-public class ConstantConditionElimination implements NullnessAwareOptimization {
+public class ConstantConditionElimination implements MethodOptimization {
     private int[] constants;
     private boolean[] constantDefined;
     private NullnessInformation nullness;
 
     @Override
-    public boolean optimize(NullnessInformation nullness, MethodOptimizationContext context, Program program) {
+    public boolean optimize(MethodOptimizationContext context, Program program) {
+        return optimize(context.getMethod().getDescriptor(), program);
+    }
+
+    public boolean optimize(MethodDescriptor descriptor, Program program) {
         constants = new int[program.variableCount()];
         constantDefined = new boolean[program.variableCount()];
-        this.nullness = nullness;
+        nullness = NullnessInformation.build(program, descriptor);
 
         for (int i = 0; i < program.basicBlockCount(); ++i) {
             BasicBlock block = program.basicBlockAt(i);
@@ -81,9 +86,14 @@ public class ConstantConditionElimination implements NullnessAwareOptimization {
             }
         }
 
-        this.nullness = null;
+        nullness.dispose();
+        nullness = null;
         constantDefined = null;
         constants = null;
+
+        if (changed) {
+            new UnreachableBasicBlockEliminator().optimize(program, descriptor.parameterCount());
+        }
 
         return changed;
     }
