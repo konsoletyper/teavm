@@ -1440,6 +1440,34 @@ public class FlowReconstructionTest {
         );
     }
 
+    @Test
+    public void switchInLoopSharesTargetWithNestedLoopExit() {
+        var program = buildProgram(new int[][] {
+                { 6 }, { 6 }, { 3 }, null, { 5, 3 }, { 2, 4 }, { 2, 1, 5 }
+        });
+        assertFlow(
+                program,
+                """
+                0: br 6
+                block_3: block
+                  loop_6: loop
+                    block_1: block
+                      block_2: block
+                        6: br block_1 5 block_2
+                        loop_5: loop
+                          5: br block_2 4
+                          4: br loop_5 block_3
+                        end
+                      end
+                      2: br block_3
+                    end
+                    1: br loop_6
+                  end
+                end
+                3: terminate
+                """);
+    }
+
     private void assertFlow(Program program, String expected) {
         var flow = new FlowReconstruction().reconstruct(program);
         assertEquals(expected, formatFlow(flow));
