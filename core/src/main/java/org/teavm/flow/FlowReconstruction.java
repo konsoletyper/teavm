@@ -48,7 +48,7 @@ public class FlowReconstruction {
     private int[][] tryExits;
     // For each node: whether it leaves some loop and should be placed inside this loop's range,
     // right after the node that jumps to it
-    private boolean[] insideExits;
+    private int[] insideExits;
     private boolean[] handlers;
     private int[] nodeOrder;
     private int[] nodeIndexes;
@@ -350,7 +350,8 @@ public class FlowReconstruction {
         if (handlers[successor]) {
             return -1;
         }
-        if (insideExits[successor]) {
+        var loop = loopGraph.loopAt(node);
+        if (loop != null && insideExits[successor] == loop.getHead()) {
             return 2;
         }
         var loopDepth = loopDepth(node);
@@ -374,7 +375,8 @@ public class FlowReconstruction {
         var count = program.basicBlockCount();
         loopFollows = new int[count];
         Arrays.fill(loopFollows, -1);
-        insideExits = new boolean[count];
+        insideExits = new int[count];
+        Arrays.fill(insideExits, -1);
 
         // Exception handlers are placed according to try/catch structure, so don't consider them as loop exits
         handlers = new boolean[count];
@@ -440,7 +442,7 @@ public class FlowReconstruction {
             for (var i = 0; i < loopCandidates.size(); ++i) {
                 var candidate = loopCandidates.get(i);
                 if (candidate != follow) {
-                    insideExits[candidate] = true;
+                    insideExits[candidate] = head;
                 }
             }
         }
