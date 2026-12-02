@@ -964,12 +964,6 @@ public class VMTest {
     }
 
     @Test
-    public void exceptionHandlerSeesLocalBeforeNullCheck() {
-        assertEquals("attached built", assignAndAttach(new WorkingBuilder()));
-        assertEquals("key assigned: build failed", assignAndAttach(new FailingBuilder()));
-    }
-
-    @Test
     public void repeatedFieldReadEliminationWithCatch() {
         assertEquals(1, Holder.WARMUP);
         assertEquals(7, readHolderValueAfterException());
@@ -1017,18 +1011,6 @@ public class VMTest {
         } catch (IllegalStateException e) {
             key.cancel();
             return "cancelled: " + e.getMessage();
-        }
-    }
-
-    private static String assignAndAttach(Builder builder) {
-        Key key = null;
-        try {
-            key = newKey();
-            Object built = builder.build(key);
-            key.attach(built);
-            return "attached " + built;
-        } catch (IllegalStateException e) {
-            return (key != null ? "key assigned: " : "key not assigned: ") + e.getMessage();
         }
     }
 

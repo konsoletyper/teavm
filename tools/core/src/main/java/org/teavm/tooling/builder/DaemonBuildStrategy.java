@@ -310,6 +310,7 @@ public class DaemonBuildStrategy implements BuildStrategy {
             command.add(String.join(File.pathSeparator, daemonClassPath));
         }
         command.add("-Xmx" + processMemory + "m");
+        command.add("-XX:+HeapDumpOnOutOfMemoryError");
         if (debugPort != 0) {
             command.add("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,quiet=y,address=*:" + debugPort);
         }
