@@ -16,10 +16,12 @@
 package org.teavm.jso.typedarrays;
 
 import org.teavm.jso.JSByRef;
+import org.teavm.jso.JSClass;
 import org.teavm.jso.JSObject;
 import org.teavm.jso.JSProperty;
 import org.teavm.jso.core.JSArrayReader;
 
+@JSClass(transparent = true)
 public abstract class ArrayBufferView implements JSObject {
     protected ArrayBufferView() {
     }

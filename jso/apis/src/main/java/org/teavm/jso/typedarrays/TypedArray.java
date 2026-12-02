@@ -15,5 +15,8 @@
  */
 package org.teavm.jso.typedarrays;
 
+import org.teavm.jso.JSClass;
+
+@JSClass(transparent = true)
 public abstract class TypedArray extends ArrayBufferView {
 }
