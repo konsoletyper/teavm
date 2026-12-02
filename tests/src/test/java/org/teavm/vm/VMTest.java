@@ -45,6 +45,41 @@ import org.teavm.junit.TestPlatform;
 @TeaVMTest
 @EachTestCompiledSeparately
 public class VMTest {
+    private static int catchRetryAttempts;
+    private static int catchRetryValue;
+
+    @Test
+    public void retryAfterCaughtExceptionInLoop() {
+        catchRetryAttempts = 0;
+        catchRetryValue = 0;
+        catchRetry(catchRetryAttempts == 0);
+        assertEquals(2, catchRetryAttempts);
+        assertEquals(7, catchRetryValue);
+    }
+
+    private static void catchRetry(boolean enabled) {
+        if (enabled) {
+            while (true) {
+                try {
+                    catchRetryValue = catchRetryLookup();
+                    break;
+                } catch (IllegalStateException missing) {
+                    if (catchRetryAttempts >= 2) {
+                        throw missing;
+                    }
+                }
+            }
+        }
+    }
+
+    private static int catchRetryLookup() {
+        catchRetryAttempts++;
+        if (catchRetryAttempts == 1) {
+            throw new IllegalStateException("First lookup missed");
+        }
+        return 7;
+    }
+
     @Test
     @OnlyPlatform(TestPlatform.JAVASCRIPT)
     @SkipJVM
