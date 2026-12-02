@@ -345,17 +345,19 @@ public class FlowReconstruction {
     // Successors with higher rank are visited later by DFS, so they are placed closer to the node.
     // Exits that should stay inside loop's range get the highest rank, so they are placed right after
     // the jumping node. Other exits get lower rank, so they are placed after the loop. Exception handlers
-    // get the lowest rank, so that normal control flow can fall through after the end of try block.
+    // get lower rank, so that normal control flow can fall through after the end of try block. However,
+    // successors that leave the loop get even lower rank than handlers inside the loop, otherwise
+    // they would be placed between loop nodes and the handler, i.e. inside loop's range.
     private int successorRank(int node, int successor) {
-        if (handlers[successor]) {
-            return -1;
-        }
         var loop = loopGraph.loopAt(node);
-        if (loop != null && insideExits[successor] == loop.getHead()) {
+        if (loop != null && !handlers[successor] && insideExits[successor] == loop.getHead()) {
             return 2;
         }
         var loopDepth = loopDepth(node);
-        return loopDepth > 0 && commonLoopDepth(node, successor) < loopDepth ? 0 : 1;
+        if (loopDepth > 0 && commonLoopDepth(node, successor) < loopDepth) {
+            return handlers[successor] ? -2 : -1;
+        }
+        return handlers[successor] ? 0 : 1;
     }
 
     // For each loop L consider its candidate exits: nodes X outside of L, such that idom(X) is in L

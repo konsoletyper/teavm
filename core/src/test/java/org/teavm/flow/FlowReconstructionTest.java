@@ -1468,6 +1468,36 @@ public class FlowReconstructionTest {
                 """);
     }
 
+    @Test
+    public void retryInCatchHandlerOfLoopWithExitJoiningCodeBeforeLoop() {
+        var program = buildProgram(new int[][] {
+                { 1 }, { 2, 3 }, null, { 6 }, { 3 }, null, { 2 }, { 4, 5 }
+        });
+        addExceptionHandler(program, 3, 4, "java.lang.IllegalStateException", 7);
+        assertFlow(
+                program,
+                """
+                0: br 1
+                block_2: block
+                  1: br block_2 3
+                  block_6: block
+                    loop_3: loop
+                      try
+                        3: br block_6
+                      catch java.lang.IllegalStateException 7
+                      block_4: block
+                        7: br block_4 5
+                        5: terminate
+                      end
+                      4: br loop_3
+                    end
+                  end
+                  6: br block_2
+                end
+                2: terminate
+                """);
+    }
+
     private void assertFlow(Program program, String expected) {
         var flow = new FlowReconstruction().reconstruct(program);
         assertEquals(expected, formatFlow(flow));
