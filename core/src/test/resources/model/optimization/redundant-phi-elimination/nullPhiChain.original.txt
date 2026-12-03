@@ -1,0 +1,23 @@
+$start
+    @cond := invokeStatic `Foo.cond()I`
+    @cond2 := invokeStatic `Foo.cond()I`
+    if @cond == 0 then goto $first else goto $last
+$first
+    if @cond2 == 0 then goto $then else goto $else
+$then
+    @a := null
+    goto $innerJoin
+$else
+    @b := null
+    goto $innerJoin
+$innerJoin
+    @c := phi @a from $then, @b from $else
+    goto $join
+$last
+    @d := null
+    goto $join
+$join
+    @e := phi @c from $innerJoin, @d from $last
+    invokeStatic `Foo.f(Ljava/lang/Object;)V` @e
+    invokeStatic `Foo.g(LFoo;)V` @e
+    return

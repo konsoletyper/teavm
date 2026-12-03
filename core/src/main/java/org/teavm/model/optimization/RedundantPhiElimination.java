@@ -15,14 +15,17 @@
  */
 package org.teavm.model.optimization;
 
+import com.carrotsearch.hppc.IntStack;
+import org.teavm.common.GraphBuilder;
 import org.teavm.model.Program;
 import org.teavm.model.Variable;
+import org.teavm.model.instructions.NullConstantInstruction;
 import org.teavm.model.util.InstructionVariableMapper;
 
 public class RedundantPhiElimination implements MethodOptimization {
     @Override
     public boolean optimize(MethodOptimizationContext context, Program program) {
-        var changed = false;
+        var changed = foldNullPhis(program);
         var map = new int[program.variableCount()];
         for (var i = 0; i < map.length; ++i) {
             map[i] = i;
@@ -52,6 +55,88 @@ public class RedundantPhiElimination implements MethodOptimization {
             var mapper = new InstructionVariableMapper(v -> program.variableAt(map(map, v.getIndex())));
             for (var block : program.getBasicBlocks()) {
                 mapper.apply(block);
+            }
+        }
+        return changed;
+    }
+
+    private boolean foldNullPhis(Program program) {
+        var count = program.variableCount();
+        var nullConstants = new boolean[count];
+        var nullPhis = new boolean[count];
+        var phiUsages = new GraphBuilder(count);
+        var hasPhis = false;
+        for (var block : program.getBasicBlocks()) {
+            for (var phi : block.getPhis()) {
+                hasPhis = true;
+                nullPhis[phi.getReceiver().getIndex()] = true;
+                for (var incoming : phi.getIncomings()) {
+                    phiUsages.addEdge(incoming.getValue().getIndex(), phi.getReceiver().getIndex());
+                }
+            }
+            for (var insn : block) {
+                if (insn instanceof NullConstantInstruction nullConst) {
+                    nullConstants[nullConst.getReceiver().getIndex()] = true;
+                }
+            }
+        }
+        if (!hasPhis) {
+            return false;
+        }
+        var usages = phiUsages.build();
+
+        var stack = new IntStack();
+        for (var block : program.getBasicBlocks()) {
+            for (var phi : block.getPhis()) {
+                var receiver = phi.getReceiver().getIndex();
+                for (var incoming : phi.getIncomings()) {
+                    var input = incoming.getValue().getIndex();
+                    if (input != receiver && !nullConstants[input] && !nullPhis[input]) {
+                        nullPhis[receiver] = false;
+                        stack.push(receiver);
+                        break;
+                    }
+                }
+            }
+        }
+        while (!stack.isEmpty()) {
+            for (var usage : usages.outgoingEdges(stack.pop())) {
+                if (nullPhis[usage]) {
+                    nullPhis[usage] = false;
+                    stack.push(usage);
+                }
+            }
+        }
+
+        // Only take phis that actually receive null from some null constant. Remaining ones form cycles
+        // without any input from outside, which only happens in unreachable code, so leave them as is.
+        var reached = new boolean[count];
+        for (var i = 0; i < count; ++i) {
+            if (nullConstants[i]) {
+                stack.push(i);
+            }
+        }
+        while (!stack.isEmpty()) {
+            for (var usage : usages.outgoingEdges(stack.pop())) {
+                if (nullPhis[usage] && !reached[usage]) {
+                    reached[usage] = true;
+                    stack.push(usage);
+                }
+            }
+        }
+
+        var changed = false;
+        for (var block : program.getBasicBlocks()) {
+            var phis = block.getPhis();
+            for (var i = phis.size() - 1; i >= 0; --i) {
+                var receiver = phis.get(i).getReceiver();
+                if (reached[receiver.getIndex()]) {
+                    phis.remove(i);
+                    var nullConstant = new NullConstantInstruction();
+                    nullConstant.setReceiver(receiver);
+                    block.addFirst(nullConstant);
+                    changed = true;
+                }
             }
         }
         return changed;

@@ -1,0 +1,14 @@
+$start
+    @cond := invokeStatic `Foo.cond()I`
+    if @cond == 0 then goto $then else goto $else
+$then
+    @a := null
+    goto $join
+$else
+    @b := null
+    goto $join
+$join
+    @c := null
+    invokeStatic `Foo.f(Ljava/lang/Object;)V` @c
+    invokeStatic `Foo.g(LFoo;)V` @c
+    return

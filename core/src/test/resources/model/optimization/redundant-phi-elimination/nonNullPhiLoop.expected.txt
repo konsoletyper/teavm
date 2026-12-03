@@ -1,0 +1,18 @@
+$start
+    @a := null
+    goto $loop
+$loop
+    @b := phi @a from $start, @d from $latch
+    @cond := invokeStatic `Foo.cond()I`
+    @cond2 := invokeStatic `Foo.cond()I`
+    if @cond == 0 then goto $reset else goto $latch
+$reset
+    @c := invokeStatic `Foo.foo()LFoo;`
+    goto $latch
+$latch
+    @d := phi @b from $loop, @c from $reset
+    if @cond2 == 0 then goto $loop else goto $exit
+$exit
+    invokeStatic `Foo.f(Ljava/lang/Object;)V` @d
+    invokeStatic `Foo.g(LFoo;)V` @d
+    return
