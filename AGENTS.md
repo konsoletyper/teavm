@@ -87,6 +87,14 @@ Both modules are configured with `benchmark.*` properties, listed with descripti
 This project uses checkstyle, rules available here: `config/checkstyle/checkstyle.xml`. You must ensure that the code conforms to these rules by running `checkstyleMain` Gradle task.
 
 
+# Code style
+
+When writing new code, take a look which actual Java version is applied to the module. Even when 
+the surrounding code does not benefit from newer Java features, you should use them in the new code.
+
+Prefer to use `var` when possible.
+
+
 # Documentation
 
 We keep documentation in a separate repository. We expect that user clones it into `../teavm-site` directory.
