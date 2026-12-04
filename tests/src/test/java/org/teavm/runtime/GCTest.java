@@ -18,6 +18,7 @@ package org.teavm.runtime;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,6 +32,7 @@ import org.teavm.junit.OnlyPlatform;
 import org.teavm.junit.SkipJVM;
 import org.teavm.junit.TeaVMTest;
 import org.teavm.junit.TestPlatform;
+import org.teavm.runtime.fs.VirtualFileSystemProvider;
 
 @TeaVMTest
 @OnlyPlatform(TestPlatform.C)
@@ -41,6 +43,7 @@ public class GCTest {
     private static final int MULTI_ARRAY_COLUMNS = 1024;
     private static final int CHECK_GC_COUNT = 5;
     private static final int EXACT_FIT_PADDING = 64;
+    private static final int FILE_GC_COUNT = 50;
     private static Object sink;
     private static int[] checkedArray = new int[1];
     private static int[] checkedNull;
@@ -353,6 +356,21 @@ public class GCTest {
             sink = null;
             forceGc();
             assertEquals(i, instance.value);
+        }
+    }
+
+    @Test
+    @SkipJVM
+    public void fileLookupSurvivesGc() {
+        var fileSystem = VirtualFileSystemProvider.getInstance();
+        var index = 0;
+        for (var round = 0; round < FILE_GC_COUNT; ++round) {
+            var canary = new WeakReference<>(new Object());
+            // Each lookup of a new path allocates an object that represents the file and puts it
+            // into a cache. Sooner or later GC runs right when the cache is updated
+            while (canary.get() != null) {
+                assertNotNull(fileSystem.getFile("/teavm-gc-test/" + index++));
+            }
         }
     }
 
