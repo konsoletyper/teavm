@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.lang.ref.WeakReference;
 import org.junit.jupiter.api.Test;
+import org.teavm.classlib.support.Reflectable;
 import org.teavm.junit.AsyncEnabled;
 import org.teavm.junit.EachTestCompiledSeparately;
 import org.teavm.junit.OnlyPlatform;
@@ -338,6 +339,24 @@ public class GCTest {
     }
 
     @Test
+    public void reflectivelyConstructedObjectSurvivesGcInConstructor() throws ReflectiveOperationException {
+        var constructor = ReflectivelyConstructed.class.getDeclaredConstructor(int.class);
+        for (var i = 0; i < CHECK_GC_COUNT; ++i) {
+            // Dead objects below the new object, so that defragmentation has a gap to move it into
+            makeGarbage();
+            var instance = constructor.newInstance(i);
+            assertSame(ReflectivelyConstructed.class, instance.getClass());
+            assertEquals(i, instance.value);
+            assertEquals(i + 1, instance.array[0]);
+            // The constructor fills the memory of collected objects; the next GC walks a corrupted heap,
+            // if the new object was one of them
+            sink = null;
+            forceGc();
+            assertEquals(i, instance.value);
+        }
+    }
+
+    @Test
     @AsyncEnabled
     public void handlersInLoopKeepValidRootsAcrossSuspension() throws InterruptedException {
         assertEquals(135, handlersInLoop(Node.list(10), Node.list(7), Node.list(5)));
@@ -402,6 +421,20 @@ public class GCTest {
                 head = node;
             }
             return head;
+        }
+    }
+
+    static class ReflectivelyConstructed {
+        int value;
+        int[] array;
+
+        @Reflectable
+        ReflectivelyConstructed(int value) {
+            this.value = value;
+            array = new int[] { value + 1 };
+            // The constructor does not use the object after this point, so only its caller keeps it alive
+            forceGc();
+            sink = overwriteFreeMemory();
         }
     }
 
