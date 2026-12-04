@@ -52,6 +52,7 @@ import org.teavm.backend.wasm.model.instruction.WasmIntUnaryOperation;
 import org.teavm.backend.wasm.model.instruction.WasmNullCondition;
 import org.teavm.backend.wasm.model.instruction.WasmSignedType;
 import org.teavm.backend.wasm.types.PreciseTypeInference;
+import org.teavm.backend.wasm.types.PreciseTypeKind;
 import org.teavm.backend.wasm.types.PreciseValueType;
 import org.teavm.common.GraphBuilder;
 import org.teavm.flow.FlowReconstruction;
@@ -1608,20 +1609,21 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
 
     private void forceType(Variable variable, ValueType expectedValueType) {
         var actualPreciseType = typeInference.typeOf(variable);
-        if (actualPreciseType == null || actualPreciseType.isNull()) {
+        if (actualPreciseType == null || actualPreciseType.kind != PreciseTypeKind.VALUE) {
             return;
         }
         var actualValueType = actualPreciseType.valueType;
         if (expectedValueType.equals(actualValueType)) {
             return;
         }
-        var expectedType = context.typeMapper().mapType(actualValueType);
+        var expectedType = context.typeMapper().mapType(expectedValueType);
         var actualWasmType = context.typeMapper().mapType(actualValueType);
-        if (!(actualWasmType instanceof WasmType.CompositeReference actualWasmRef)) {
+        if (!(actualWasmType instanceof WasmType.CompositeReference actualWasmRef)
+                || !(expectedType instanceof WasmType.CompositeReference expectedWasmRef)) {
             return;
         }
         var actualComposite = actualWasmRef.composite;
-        var expectedComposite = ((WasmType.CompositeReference) expectedType).composite;
+        var expectedComposite = expectedWasmRef.composite;
         if (!(actualComposite instanceof WasmStructure actualStruct)
                 || !(expectedComposite instanceof WasmStructure expectedStruct)) {
             return;
