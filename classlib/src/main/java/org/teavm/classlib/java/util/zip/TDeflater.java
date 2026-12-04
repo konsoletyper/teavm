@@ -92,6 +92,10 @@ public class TDeflater implements TAutoCloseable {
             case JZlib.Z_STREAM_END:
                 finished = true;
                 break;
+            case JZlib.Z_BUF_ERROR:
+                // No progress is possible: there is no input left or no room for output.
+                // As in the JDK, this is not an error, the call just produces nothing.
+                break;
             default:
                 throw new RuntimeException("Error: " + err);
         }
