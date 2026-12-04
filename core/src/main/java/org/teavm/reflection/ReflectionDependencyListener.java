@@ -139,6 +139,7 @@ public class ReflectionDependencyListener extends AbstractDependencyListener {
     private Set<MethodReference> virtualMethods = new HashSet<>();
     private Set<MethodReference> virtualCallSites = new LinkedHashSet<>();
     private Set<String> classesFoundByName = new LinkedHashSet<>();
+    private DependencyNode classesFoundByNameNode;
     private Set<MethodReference> calledMethods = new HashSet<>();
     private Set<FieldReference> readFields = new HashSet<>();
     private Set<FieldReference> writtenFields = new HashSet<>();
@@ -195,6 +196,7 @@ public class ReflectionDependencyListener extends AbstractDependencyListener {
     @Override
     public void started(DependencyAgent agent) {
         allClasses = agent.createNode();
+        classesFoundByNameNode = agent.createNode();
         typesInReflectableSignaturesNode = agent.createNode();
         typesInThrownNode = agent.createNode();
         typesInGenericReflectableSignaturesNode = agent.createNode();
@@ -216,6 +218,7 @@ public class ReflectionDependencyListener extends AbstractDependencyListener {
                 if (reflectionSuppliers.stream().anyMatch(s -> s.isClassFoundByName(reflectionContext, className))) {
                     if (classesFoundByName.add(className)) {
                         agent.linkClass(className);
+                        classesFoundByNameNode.propagate(type);
                     }
                 }
             }
@@ -402,9 +405,8 @@ public class ReflectionDependencyListener extends AbstractDependencyListener {
             });
         } else if (method.getReference().equals(forName) || method.getReference().equals(forNameShort)) {
             method.getResult().propagate(agent.getType(ValueType.object("java.lang.Class")));
-            for (var className : classesFoundByName) {
-                method.getResult().getClassValueNode().propagate(agent.getType(ValueType.object(className)));
-            }
+            // Not just the classes found so far: most classes are reached after Class.forName
+            classesFoundByNameNode.connect(method.getResult().getClassValueNode());
         } else if (method.getReference().equals(fieldGetType)
                 || method.getReference().equals(METHOD_GET_RETURN_TYPE)) {
             method.getResult().propagate(agent.getType(ValueType.object("java.lang.Class")));
