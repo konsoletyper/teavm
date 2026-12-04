@@ -252,7 +252,7 @@ public final class GC {
 
     @Export(name = "teavm_gc_fixHeap")
     public static void fixHeap() {
-        if (freeChunks > 0) {
+        if (freeChunks > 0 && currentChunk.toAddress().isLessThan(currentChunkLimit)) {
             currentChunk.classReference = 0;
             currentChunk.size = (int) (currentChunkLimit.toLong() - currentChunk.toAddress().toLong());
         }
