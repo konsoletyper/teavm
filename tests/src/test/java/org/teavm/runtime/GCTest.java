@@ -38,6 +38,7 @@ public class GCTest {
     private static final int MULTI_ARRAY_ROWS = 4096;
     private static final int MULTI_ARRAY_COLUMNS = 1024;
     private static final int CHECK_GC_COUNT = 5;
+    private static final int EXACT_FIT_PADDING = 64;
     private static Object sink;
     private static int[] checkedArray = new int[1];
     private static int[] checkedNull;
@@ -247,6 +248,47 @@ public class GCTest {
             }
             sink = filler;
         }
+    }
+
+    @Test
+    public void explicitGcAfterAllocationThatFillsFreeChunk() {
+        for (var length = 16; length <= 128; length += 16) {
+            fillFreeChunkAndCollect(length);
+        }
+    }
+
+    private static void fillFreeChunkAndCollect(int length) {
+        // Fill free chunks that are left between objects GC could not move, so that the objects below
+        // are allocated one after another
+        var padding = new Object[EXACT_FIT_PADDING];
+        for (var i = 0; i < padding.length; ++i) {
+            padding[i] = new byte[length];
+        }
+        var first = new byte[1];
+        sink = new byte[1];
+        var second = new byte[1];
+        sink = new byte[length];
+        var third = new byte[length];
+        for (var i = 0; i < third.length; ++i) {
+            third[i] = (byte) (i + 1);
+        }
+        // GC can't move objects referenced from the stack, so the two arrays, that only the sink
+        // referred to, leave free chunks between them: a small one and one for byte[length]
+        sink = null;
+        System.gc();
+        // The first free chunk is too small, the second one is filled completely,
+        // so the allocator stays right at the header of the next object
+        var filled = new byte[length];
+        System.gc();
+        assertSame(byte[].class, third.getClass());
+        assertEquals(length, third.length);
+        for (var i = 0; i < third.length; ++i) {
+            assertEquals((byte) (i + 1), third[i]);
+        }
+        forceGc();
+        assertSame(byte[].class, third.getClass());
+        // Everything above must stay reachable until this point
+        sink = new Object[] { padding, first, second, third, filled };
     }
 
     @Test
