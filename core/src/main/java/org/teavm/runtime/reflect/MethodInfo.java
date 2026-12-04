@@ -48,7 +48,6 @@ public final class MethodInfo extends ReflectionInfo {
     @Intrinsified
     public native ClassInfo checkedExceptionType(int index);
 
-    @Unmanaged
     @Intrinsified
     public native Object call(Object instance, Object[] args);
 
