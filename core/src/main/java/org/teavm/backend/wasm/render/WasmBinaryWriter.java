@@ -86,6 +86,18 @@ public class WasmBinaryWriter {
             case I31:
                 writeByte(0x6c);
                 break;
+            case NONE:
+                writeByte(0x71);
+                break;
+            case NOEXTERN:
+                writeByte(0x72);
+                break;
+            case NOFUNC:
+                writeByte(0x73);
+                break;
+            case NOEXN:
+                writeByte(0x74);
+                break;
         }
     }
 

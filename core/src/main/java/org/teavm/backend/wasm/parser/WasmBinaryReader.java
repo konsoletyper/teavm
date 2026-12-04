@@ -111,6 +111,14 @@ public class WasmBinaryReader {
                 return special(WasmType.SpecialReferenceKind.ARRAY, nullable);
             case 0x69:
                 return special(WasmType.SpecialReferenceKind.EXN, nullable);
+            case 0x71:
+                return special(WasmType.SpecialReferenceKind.NONE, nullable);
+            case 0x72:
+                return special(WasmType.SpecialReferenceKind.NOEXTERN, nullable);
+            case 0x73:
+                return special(WasmType.SpecialReferenceKind.NOFUNC, nullable);
+            case 0x74:
+                return special(WasmType.SpecialReferenceKind.NOEXN, nullable);
             default:
                 throw new ParseException("Unknown type", ptr);
         }

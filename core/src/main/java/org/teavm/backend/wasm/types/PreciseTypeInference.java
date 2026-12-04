@@ -26,8 +26,7 @@ import org.teavm.model.ValueType;
 import org.teavm.model.analysis.BaseTypeInference;
 
 public class PreciseTypeInference extends BaseTypeInference<PreciseValueType> {
-    public static final PreciseValueType OBJECT_TYPE = new PreciseValueType(ValueType.object("java.lang.Object"),
-            false);
+    public static final PreciseValueType OBJECT_TYPE = new PreciseValueType(ValueType.object("java.lang.Object"));
     private ClassHierarchy hierarchy;
     private WasmGCTypeMapper typeMapper;
 
@@ -40,7 +39,7 @@ public class PreciseTypeInference extends BaseTypeInference<PreciseValueType> {
 
     @Override
     protected PreciseValueType mapType(ValueType type) {
-        return new PreciseValueType(type, false);
+        return new PreciseValueType(type);
     }
 
     @Override
@@ -60,7 +59,7 @@ public class PreciseTypeInference extends BaseTypeInference<PreciseValueType> {
                     var firstKind = ((ValueType.Primitive) a.valueType).getKind();
                     var secondKind = ((ValueType.Primitive) b.valueType).getKind();
                     if (isIntegerType(firstKind) && isIntegerType(secondKind)) {
-                        return new PreciseValueType(ValueType.INTEGER, false);
+                        return new PreciseValueType(ValueType.INTEGER);
                     }
                     return OBJECT_TYPE;
                 } else {
@@ -78,8 +77,8 @@ public class PreciseTypeInference extends BaseTypeInference<PreciseValueType> {
                         // so the only valid common supertype is java.lang.Object
                         return OBJECT_TYPE;
                     }
-                    var itemType = merge(new PreciseValueType(p, false), new PreciseValueType(q, false));
-                    return new PreciseValueType(ValueType.arrayOf(itemType.valueType), a.isArrayUnwrap);
+                    var itemType = merge(new PreciseValueType(p), new PreciseValueType(q));
+                    return new PreciseValueType(ValueType.arrayOf(itemType.valueType), a.kind);
                 } else {
                     return OBJECT_TYPE;
                 }
@@ -110,7 +109,7 @@ public class PreciseTypeInference extends BaseTypeInference<PreciseValueType> {
                         return b;
                     }
                     var result = ValueType.object(WasmGCUtil.findCommonSuperclass(hierarchy, first, second));
-                    return new PreciseValueType(result, false);
+                    return new PreciseValueType(result);
                 } else {
                     return OBJECT_TYPE;
                 }
@@ -135,21 +134,65 @@ public class PreciseTypeInference extends BaseTypeInference<PreciseValueType> {
 
     @Override
     protected PreciseValueType elementType(PreciseValueType valueType) {
-        return new PreciseValueType(((ValueType.Array) valueType.valueType).getItemType(), false);
+        if (valueType.isNull()) {
+            return null;
+        }
+        return new PreciseValueType(((ValueType.Array) valueType.valueType).getItemType());
     }
 
     @Override
     protected PreciseValueType arrayType(PreciseValueType preciseValueType) {
-        return new PreciseValueType(ValueType.arrayOf(preciseValueType.valueType), false);
+        if (preciseValueType.isNull()) {
+            return PreciseValueType.NULL;
+        }
+        return new PreciseValueType(ValueType.arrayOf(preciseValueType.valueType));
     }
 
     @Override
     protected PreciseValueType arrayUnwrapType(PreciseValueType type) {
-        return new PreciseValueType(type.valueType, true);
+        if (type.isNull()) {
+            return PreciseValueType.NULL;
+        }
+        return new PreciseValueType(type.valueType, PreciseTypeKind.ARRAY_UNWRAP);
     }
 
     @Override
     protected PreciseValueType arrayWrapType(PreciseValueType type) {
-        return new PreciseValueType(type.valueType, false);
+        if (type.isNull()) {
+            return PreciseValueType.NULL;
+        }
+        return new PreciseValueType(type.valueType);
+    }
+
+    /*
+     * Variables that hold only nulls don't need precise types, since in Wasm GC they can be typed
+     * with bottom types (nullref, nullexternref), which are subtypes of any type in their hierarchies.
+     * So we only need to know which hierarchy a variable belongs to.
+     */
+    @Override
+    protected PreciseValueType backPropagatedType(PreciseValueType type) {
+        if (type == null || type.isNull()) {
+            return type;
+        }
+        if (type.isArrayUnwrap() || typeMapper == null) {
+            return PreciseValueType.NULL;
+        }
+        var wasmType = typeMapper.mapType(type.valueType);
+        if (wasmType == WasmType.INT32) {
+            return PreciseValueType.NULL_ADDRESS;
+        }
+        if (wasmType instanceof WasmType.SpecialReference ref && ref.kind == WasmType.SpecialReferenceKind.EXTERN) {
+            return PreciseValueType.NULL_EXTERN;
+        }
+        return PreciseValueType.NULL;
+    }
+
+    /*
+     * There's no common subtype for types from different hierarchies. We fall back to nullref in this case,
+     * which makes NULL the bottom of this lattice.
+     */
+    @Override
+    protected PreciseValueType backPropagationMerge(PreciseValueType a, PreciseValueType b) {
+        return a.equals(b) ? a : PreciseValueType.NULL;
     }
 }

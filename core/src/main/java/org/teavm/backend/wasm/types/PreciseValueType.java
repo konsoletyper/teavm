@@ -19,12 +19,32 @@ import java.util.Objects;
 import org.teavm.model.ValueType;
 
 public class PreciseValueType {
-    public final ValueType valueType;
-    public final boolean isArrayUnwrap;
+    public static final PreciseValueType NULL = new PreciseValueType(null, PreciseTypeKind.NULL);
+    public static final PreciseValueType NULL_EXTERN = new PreciseValueType(null, PreciseTypeKind.NULL_EXTERN);
+    public static final PreciseValueType NULL_ADDRESS = new PreciseValueType(null, PreciseTypeKind.NULL_ADDRESS);
 
-    public PreciseValueType(ValueType valueType, boolean isArrayUnwrap) {
+    /**
+     * Type of the value. Always {@code null} for kinds that represent null-only values,
+     * see {@link PreciseTypeKind#isNull()}.
+     */
+    public final ValueType valueType;
+    public final PreciseTypeKind kind;
+
+    public PreciseValueType(ValueType valueType) {
+        this(valueType, PreciseTypeKind.VALUE);
+    }
+
+    public PreciseValueType(ValueType valueType, PreciseTypeKind kind) {
         this.valueType = valueType;
-        this.isArrayUnwrap = isArrayUnwrap;
+        this.kind = kind;
+    }
+
+    public boolean isArrayUnwrap() {
+        return kind == PreciseTypeKind.ARRAY_UNWRAP;
+    }
+
+    public boolean isNull() {
+        return kind.isNull();
     }
 
     @Override
@@ -32,16 +52,14 @@ public class PreciseValueType {
         if (this == o) {
             return true;
         }
-        if (!(o instanceof PreciseValueType)) {
+        if (!(o instanceof PreciseValueType that)) {
             return false;
         }
-
-        var that = (PreciseValueType) o;
-        return isArrayUnwrap == that.isArrayUnwrap && valueType.equals(that.valueType);
+        return kind == that.kind && Objects.equals(valueType, that.valueType);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(valueType, isArrayUnwrap);
+        return Objects.hash(valueType, kind);
     }
 }

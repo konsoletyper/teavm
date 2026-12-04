@@ -103,6 +103,18 @@ public abstract class BaseDisassemblyListener  {
                         case I31:
                             writer.write("i31ref");
                             return;
+                        case NONE:
+                            writer.write("nullref");
+                            return;
+                        case NOEXTERN:
+                            writer.write("nullexternref");
+                            return;
+                        case NOFUNC:
+                            writer.write("nullfuncref");
+                            return;
+                        case NOEXN:
+                            writer.write("nullexnref");
+                            return;
                         default:
                             throw new IllegalArgumentException();
                     }
@@ -132,6 +144,18 @@ public abstract class BaseDisassemblyListener  {
                             break;
                         case I31:
                             writer.write("i31");
+                            break;
+                        case NONE:
+                            writer.write("none");
+                            break;
+                        case NOEXTERN:
+                            writer.write("noextern");
+                            break;
+                        case NOFUNC:
+                            writer.write("nofunc");
+                            break;
+                        case NOEXN:
+                            writer.write("noexn");
                             break;
                         default:
                             throw new IllegalArgumentException();

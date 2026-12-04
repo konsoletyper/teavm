@@ -1210,6 +1210,44 @@ public class VMTest {
         assertNull(storeInstanceField(true));
     }
 
+    @Test
+    public void nullOnlyArray() {
+        try {
+            readNullIntArray(true);
+            fail("NPE expected");
+        } catch (NullPointerException e) {
+            // expected
+        }
+        try {
+            readNullObjectArray(true);
+            fail("NPE expected");
+        } catch (NullPointerException e) {
+            // expected
+        }
+        try {
+            nullArrayLength(true);
+            fail("NPE expected");
+        } catch (NullPointerException e) {
+            // expected
+        }
+    }
+
+    private static int readNullIntArray(boolean c) {
+        int[] array = c ? null : null;
+        var value = array[0];
+        return value * value + value;
+    }
+
+    private static int readNullObjectArray(boolean c) {
+        NullBox[] array = c ? null : null;
+        return array[0].value;
+    }
+
+    private static int nullArrayLength(boolean c) {
+        NullBox[] array = c ? null : null;
+        return array.length;
+    }
+
     private static int readField(boolean c) {
         NullBox box = c ? null : null;
         assertEquals("null", String.valueOf((Object) box));

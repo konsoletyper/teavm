@@ -22,10 +22,12 @@ import org.teavm.backend.wasm.model.WasmLocal;
 import org.teavm.backend.wasm.model.WasmType;
 import org.teavm.backend.wasm.model.instruction.WasmCall;
 import org.teavm.backend.wasm.model.instruction.WasmCast;
+import org.teavm.backend.wasm.model.instruction.WasmDrop;
 import org.teavm.backend.wasm.model.instruction.WasmExternConversion;
 import org.teavm.backend.wasm.model.instruction.WasmExternConversionType;
 import org.teavm.backend.wasm.model.instruction.WasmGetLocal;
 import org.teavm.backend.wasm.model.instruction.WasmInstructionList;
+import org.teavm.backend.wasm.model.instruction.WasmNullConstant;
 import org.teavm.model.MethodReference;
 import org.teavm.model.TextLocation;
 import org.teavm.runtime.Fiber;
@@ -190,6 +192,11 @@ class CoroutineFunctions {
     }
 
     void restoreValue(WasmType type, WasmInstructionList target, TextLocation location) {
+        if (type instanceof WasmType.SpecialReference special && special.kind.isBottom()) {
+            target.add(new WasmDrop(), location);
+            target.add(new WasmNullConstant(special), location);
+            return;
+        }
         if (type instanceof WasmType.Number) {
             switch (((WasmType.Number) type).number) {
                 case INT32:
@@ -239,6 +246,10 @@ class CoroutineFunctions {
     }
 
     void saveValue(WasmType type, WasmInstructionList list, WasmLocal fiberLocal, TextLocation location) {
+        if (type instanceof WasmType.SpecialReference special && special.kind.isBottom()) {
+            list.add(new WasmDrop(), location);
+            return;
+        }
         if (type instanceof WasmType.Number) {
             list.add(new WasmGetLocal(fiberLocal), location);
             switch (((WasmType.Number) type).number) {

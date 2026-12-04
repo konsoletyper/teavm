@@ -29,6 +29,10 @@ public abstract class WasmType {
     public static final SpecialReference ARRAY = SpecialReferenceKind.ARRAY.asType();
     public static final SpecialReference EXN = SpecialReferenceKind.EXN.asType();
     public static final SpecialReference I31 = SpecialReferenceKind.I31.asType();
+    public static final SpecialReference NONE = SpecialReferenceKind.NONE.asType();
+    public static final SpecialReference NOEXTERN = SpecialReferenceKind.NOEXTERN.asType();
+    public static final SpecialReference NOFUNC = SpecialReferenceKind.NOFUNC.asType();
+    public static final SpecialReference NOEXN = SpecialReferenceKind.NOEXN.asType();
 
     private WasmStorageType.Regular storageType;
     private WasmBlockType.Value blockType;
@@ -135,7 +139,11 @@ public abstract class WasmType {
         STRUCT,
         ARRAY,
         EXN,
-        I31;
+        I31,
+        NONE,
+        NOEXTERN,
+        NOFUNC,
+        NOEXN;
 
         private SpecialReference type;
         private SpecialReference nonNullType;
@@ -152,6 +160,13 @@ public abstract class WasmType {
                 nonNullType = new SpecialReference(this, false);
             }
             return nonNullType;
+        }
+
+        public final boolean isBottom() {
+            return switch (this) {
+                case NONE, NOEXTERN, NOFUNC, NOEXN -> true;
+                default -> false;
+            };
         }
     }
 }

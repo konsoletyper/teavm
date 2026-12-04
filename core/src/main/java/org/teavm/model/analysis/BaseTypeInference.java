@@ -192,14 +192,12 @@ public abstract class BaseTypeInference<T> {
             if (nullTypes[i]) {
                 for (var j : graph.outgoingEdges(i)) {
                     if (!nullTypes[j]) {
-                        typeStack.push((T) types[j]);
-                        stack.push(i);
+                        pushBack(stack, typeStack, i, backPropagatedType((T) types[j]));
                     }
                 }
                 for (var j : backArrayGraph.incomingEdges(i)) {
                     if (!nullTypes[j]) {
-                        typeStack.push(elementType((T) types[j]));
-                        stack.push(i);
+                        pushBack(stack, typeStack, i, backPropagatedType(elementType((T) types[j])));
                     }
                 }
             }
@@ -219,23 +217,21 @@ public abstract class BaseTypeInference<T> {
             if (Objects.equals(formerType, type)) {
                 continue;
             }
-            type = doMerge(type, formerType);
+            type = formerType != null ? backPropagationMerge(type, formerType) : type;
             if (Objects.equals(type, formerType) || type == null) {
                 continue;
             }
             types[variable] = type;
             for (var pred : graph.incomingEdges(variable)) {
                 if (nullTypes[pred] && !Objects.equals(types[pred], type)) {
-                    stack.push(pred);
-                    typeStack.push(type);
+                    pushBack(stack, typeStack, pred, type);
                 }
             }
             for (var pred : arrayUnwrapGraph.incomingEdges(variable)) {
                 if (nullTypes[pred]) {
                     var wrapType = arrayWrapType(type);
                     if (!Objects.equals(types[pred], wrapType)) {
-                        stack.push(pred);
-                        typeStack.push(wrapType);
+                        pushBack(stack, typeStack, pred, wrapType);
                     }
                 }
             }
@@ -243,8 +239,7 @@ public abstract class BaseTypeInference<T> {
                 var arrayType = arrayUnwrapType(arrayType(type));
                 for (var pred : arrayGraph.incomingEdges(variable)) {
                     if (nullTypes[pred] && !Objects.equals(types[pred], arrayType)) {
-                        stack.push(pred);
-                        typeStack.push(arrayType);
+                        pushBack(stack, typeStack, pred, arrayType);
                     }
                 }
             }
@@ -252,11 +247,17 @@ public abstract class BaseTypeInference<T> {
                 var elementType = elementType(type);
                 for (var succ : backArrayGraph.outgoingEdges(variable)) {
                     if (nullTypes[succ] && !Objects.equals(types[succ], elementType)) {
-                        stack.push(succ);
-                        typeStack.push(elementType);
+                        pushBack(stack, typeStack, succ, elementType);
                     }
                 }
             }
+        }
+    }
+
+    private void pushBack(IntStack stack, Deque<T> typeStack, int variable, T type) {
+        if (type != null) {
+            stack.push(variable);
+            typeStack.push(type);
         }
     }
 
@@ -310,6 +311,21 @@ public abstract class BaseTypeInference<T> {
 
     protected T arrayUnwrapType(T type) {
         return type;
+    }
+
+    /**
+     * Converts type that some usage expects from a variable, which is known to hold only nulls,
+     * to the type that is propagated backwards. Subclasses may use different lattice for such variables.
+     */
+    protected T backPropagatedType(T type) {
+        return type;
+    }
+
+    /**
+     * Combines types that different usages expect from a variable, which is known to hold only nulls.
+     */
+    protected T backPropagationMerge(T a, T b) {
+        return merge(a, b);
     }
 
     protected T arrayWrapType(T type) {
@@ -576,8 +592,7 @@ public abstract class BaseTypeInference<T> {
 
         private void push(Variable variable, ValueType type) {
             if (nullTypes[variable.getIndex()]) {
-                stack.push(variable.getIndex());
-                typeStack.push(mapType(type));
+                pushBack(stack, typeStack, variable.getIndex(), backPropagatedType(mapType(type)));
             }
         }
     }
