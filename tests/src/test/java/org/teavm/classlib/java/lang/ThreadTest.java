@@ -85,6 +85,34 @@ public class ThreadTest {
     }
 
     @Test
+    public void interruptReachesHandlerInstalledByPreviousHandler() {
+        TThread thread = TThread.currentThread();
+        var previousHandler = thread.interruptHandler;
+        boolean previouslyInterrupted = thread.isInterrupted();
+        int[] calls = new int[2];
+        try {
+            thread.interruptHandler = () -> {
+                calls[0]++;
+                // A callback can start another interruptible operation before returning to interrupt().
+                thread.interruptHandler = () -> calls[1]++;
+            };
+            thread.interrupt();
+            thread.interrupt();
+            assertEquals(1, calls[0]);
+            assertEquals(1, calls[1]);
+            assertTrue(thread.isInterrupted());
+        } finally {
+            thread.interruptHandler = null;
+            if (previouslyInterrupted) {
+                thread.interrupt();
+            } else {
+                TThread.interrupted();
+            }
+            thread.interruptHandler = previousHandler;
+        }
+    }
+
+    @Test
     public void catchesAsyncException() {
         try {
             throwException();
