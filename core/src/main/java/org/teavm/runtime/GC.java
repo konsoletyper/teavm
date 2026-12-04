@@ -590,7 +590,8 @@ public final class GC {
         RuntimeBuffer prevBuffer = null;
         while (buffer != null) {
             var next = buffer.nextRef;
-            if ((buffer.classReference & RuntimeObject.GC_MARKED) == 0) {
+            // Not just the mark bit: young GC does not mark live objects of the old generation
+            if (!isMarked(buffer)) {
                 freeBufferContent(buffer);
             } else {
                 if (prevBuffer == null) {
@@ -617,7 +618,7 @@ public final class GC {
                 var fieldOffset = cls.enumValues.toInt();
                 var fieldAddress = buffer.toAddress().add(fieldOffset).add(Address.sizeOf());
                 var dataAddress = fieldAddress.getAddress();
-                if (dataAddress == null) {
+                if (dataAddress != null) {
                     free(dataAddress);
                 }
                 return;

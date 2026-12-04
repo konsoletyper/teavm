@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.lang.ref.WeakReference;
+import java.nio.ByteBuffer;
 import org.junit.jupiter.api.Test;
 import org.teavm.classlib.support.Reflectable;
 import org.teavm.junit.AsyncEnabled;
@@ -44,6 +45,8 @@ public class GCTest {
     private static final int CHECK_GC_COUNT = 5;
     private static final int EXACT_FIT_PADDING = 64;
     private static final int FILE_GC_COUNT = 50;
+    private static final int DIRECT_BUFFER_SIZE = 64;
+    private static final int DIRECT_BUFFER_PADDING = 256;
     private static Object sink;
     private static int[] checkedArray = new int[1];
     private static int[] checkedNull;
@@ -372,6 +375,45 @@ public class GCTest {
                 assertNotNull(fileSystem.getFile("/teavm-gc-test/" + index++));
             }
         }
+    }
+
+    @Test
+    public void oldDirectBufferSurvivesYoungGc() {
+        // Becomes free memory together with the first buffer, which is allocated right after it
+        sink = new byte[DIRECT_BUFFER_PADDING];
+        var first = ByteBuffer.allocateDirect(DIRECT_BUFFER_SIZE);
+        var second = ByteBuffer.allocateDirect(DIRECT_BUFFER_SIZE);
+        for (var i = 0; i < DIRECT_BUFFER_SIZE; ++i) {
+            first.put(i, (byte) (i + 1));
+            second.put(i, (byte) (-i - 1));
+        }
+        // Full GC in the C backend; promotes both buffers to the old generation
+        System.gc();
+        forceGc();
+        for (var i = 0; i < DIRECT_BUFFER_SIZE; ++i) {
+            assertEquals((byte) (i + 1), first.get(i));
+            assertEquals((byte) (-i - 1), second.get(i));
+        }
+        first = null;
+        sink = null;
+        System.gc();
+        // Overwrites the memory of the first buffer, which the second one must not refer to anymore
+        var filler = new int[DIRECT_BUFFER_PADDING / 4 + 2];
+        for (var i = 0; i < filler.length; ++i) {
+            filler[i] = 0xDEADBEEF;
+        }
+        System.gc();
+        // Reuses the memory of the first buffer, if it was released
+        var third = ByteBuffer.allocateDirect(DIRECT_BUFFER_SIZE);
+        for (var i = 0; i < DIRECT_BUFFER_SIZE; ++i) {
+            third.put(i, (byte) 0x55);
+        }
+        forceGc();
+        for (var i = 0; i < DIRECT_BUFFER_SIZE; ++i) {
+            assertEquals((byte) (-i - 1), second.get(i));
+            assertEquals((byte) 0x55, third.get(i));
+        }
+        sink = filler;
     }
 
     @Test
