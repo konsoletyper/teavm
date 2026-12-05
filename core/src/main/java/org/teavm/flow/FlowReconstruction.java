@@ -163,9 +163,20 @@ public class FlowReconstruction {
         private void reconstructLoop() {
             var node = nodeOrder[currentIndex];
             var loop = new FlowTreeNode.Loop(program.basicBlockAt(node));
-            reconstructRange(loop.body, loopEnds[node]);
+            var bodyReconstructor = new RangeReconstructor(loop.body, loopEnds[node]);
+            bodyReconstructor.reconstruct();
             var commonTryCatch = commonTryCatch(localTryCatch, currentTryCatch);
             closeTryCatches(commonTryCatch, loop.head);
+            // The body was reconstructed assuming that try/catches of loop head are open. Those that the body
+            // did not close cover the whole loop. When nothing before the loop opened them (for example,
+            // the loop is entered from a preheader outside of them and never exits normally), open them here,
+            // otherwise the loop would be placed outside of them.
+            var loopTryCatch = bodyReconstructor.assumedTryCatch();
+            if (loopTryCatch != localTryCatch && commonTryCatch(loopTryCatch, localTryCatch) == localTryCatch) {
+                currentTryCatch = loopTryCatch;
+                openTryCatches();
+                commonTryCatch = loopTryCatch;
+            }
             target.add(loop);
             currentTryCatch = commonTryCatch;
         }
@@ -194,9 +205,22 @@ public class FlowReconstruction {
                 }
                 initialTryCatch = commonTryCatch(initialTryCatch, currentTryCatch);
             }
+            // The block is wrapped in the try/catches its ranges assumed and never closed. Those the ranges
+            // opened themselves (for example around a loop, see reconstructLoop) end with the block and are
+            // not opened again around it, otherwise they would cover the block's nodes before them.
+            currentTryCatch = initialTryCatch;
             closeTryCatches(commonTryCatch(localTryCatch, currentTryCatch), firstBlock);
             openTryCatches();
             target.add(block);
+        }
+
+        // Try/catches assumed to be open around the range: the local ones, except for those opened inside the range
+        TryCatchInfo assumedTryCatch() {
+            var tryCatch = localTryCatch;
+            for (var i = 0; i < openTryCatchNodes.size(); ++i) {
+                tryCatch = tryCatch.next;
+            }
+            return tryCatch;
         }
 
         private FlowTreeNode.Region getLastRegion() {
@@ -876,9 +900,9 @@ public class FlowReconstruction {
             index = currentTryCatch.depth;
         }
         while (index > 0) {
-            var tryCatchBlock = block.getTryCatchBlocks().get(block.getTryCatchBlocks().size() - index);
-            if (Objects.equals(tryCatchBlock.getExceptionType(), currentTryCatch.exceptionType)
-                    && tryCatchBlock.getHandler() == currentTryCatch.handler) {
+            // Compare all levels: the same handler and type can be found at a deeper level while the outer
+            // levels differ
+            if (coversBlock(currentTryCatch, block)) {
                 break;
             }
             currentTryCatch = currentTryCatch.next;
