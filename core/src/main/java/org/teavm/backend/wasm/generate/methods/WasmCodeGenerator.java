@@ -37,6 +37,7 @@ import org.teavm.backend.wasm.model.WasmNumType;
 import org.teavm.backend.wasm.model.WasmStorageType;
 import org.teavm.backend.wasm.model.WasmStructure;
 import org.teavm.backend.wasm.model.WasmType;
+import org.teavm.backend.wasm.model.instruction.WasmBlock;
 import org.teavm.backend.wasm.model.instruction.WasmCastCondition;
 import org.teavm.backend.wasm.model.instruction.WasmCatchClause;
 import org.teavm.backend.wasm.model.instruction.WasmFloatBinaryOperation;
@@ -275,19 +276,45 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
         var tryCatchNodes = extractTryCatches(node);
         var body = tryCatchNodes.get(0).tryBody;
 
+        boolean needLabel = node.blockAfter != null && labels[node.blockAfter.getIndex()] == null;
+
         // When handler has no label, it immediately follows try/catch, so it receives exception
-        // by breaking out of the outer block
-        BasicBlock fallthroughHandler = null;
-        WasmType.Reference fallthroughHandlerType = null;
+        // by breaking out of the outer block. A handler whose label can't receive the exception (a loop
+        // the handler is the head of, or the void exit block of an enclosing try whose block after is the
+        // handler) receives it the same way, in a block of its own, and the code after that block stores
+        // the exception and branches to the label. Each such handler gets its own block, so that each
+        // stores into its own variable and goes to its own label. The unlabeled handler's block is the
+        // outermost one, since the code after it falls through into the handler.
+        var catchHandlers = new ArrayList<BasicBlock>();
+        BasicBlock unlabeledHandler = null;
+        boolean hasValuelessHandler = false;
         for (var tryCatchNode : tryCatchNodes) {
-            if (labels[tryCatchNode.catchBlock.getIndex()] == null) {
-                fallthroughHandler = tryCatchNode.catchBlock;
-                fallthroughHandlerType = handlerType(fallthroughHandler);
-                break;
+            var handler = tryCatchNode.catchBlock;
+            var label = labels[handler.getIndex()];
+            if (label == null && unlabeledHandler == null) {
+                unlabeledHandler = handler;
+            } else if (isValuelessLabel(label) && !catchHandlers.contains(handler)) {
+                catchHandlers.add(handler);
+                hasValuelessHandler = true;
             }
         }
+        if (unlabeledHandler != null && !catchHandlers.contains(unlabeledHandler)) {
+            catchHandlers.add(unlabeledHandler);
+        }
         var throwableType = throwableType();
-        var catchBlock = builder.block(fallthroughHandlerType);
+        // Normal exits (when the block after has no label) must skip the stores and the branches to the
+        // labels, so they get a block around it all.
+        var skipBuilder = hasValuelessHandler && needLabel ? builder.block() : null;
+        var enclosingBuilder = skipBuilder != null ? skipBuilder : builder;
+        // The builders of the handlers' blocks, from the outermost; the catch block is the innermost.
+        var catchBuilders = new ArrayList<WasmInstructionBuilder>();
+        for (var i = catchHandlers.size() - 1; i >= 0; --i) {
+            var handler = catchHandlers.get(i);
+            var parent = catchBuilders.isEmpty() ? enclosingBuilder : catchBuilders.get(catchBuilders.size() - 1);
+            catchBuilders.add(parent.block(handlerType(handler)));
+        }
+        Collections.reverse(catchBuilders);
+        var catchBlock = catchBuilders.isEmpty() ? enclosingBuilder.block((WasmType) null) : catchBuilders.get(0);
         var tryWrapper = catchBlock.block(throwableType);
         var tryInsn = tryWrapper.try_();
         tryInsn.getCatches().add(new WasmCatchClause(context.getExceptionTag(), false, tryWrapper.list));
@@ -297,9 +324,19 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
             catchBlock.setCurrentLocation(firstHandlerInsn.getLocation());
         }
         for (var tryCatchNode : tryCatchNodes) {
-            var targetLabel = labels[tryCatchNode.catchBlock.getIndex()];
-            if (targetLabel == null) {
-                targetLabel = catchBlock.list;
+            var label = labels[tryCatchNode.catchBlock.getIndex()];
+            var targetLabel = label;
+            if (label == null || isValuelessLabel(label)) {
+                // The exception falls out of the handler's block next to the try, where storeException
+                // stores it. The handler then runs with the exception variable already set when control
+                // reaches it (variables the handler reads through phis are stored before the try body,
+                // at each raising block).
+                var index = catchHandlers.indexOf(tryCatchNode.catchBlock);
+                if (index < 0) {
+                    // A second unlabeled handler; it can't be told apart from the first one.
+                    index = catchHandlers.indexOf(unlabeledHandler);
+                }
+                targetLabel = catchBuilders.get(index).list;
             }
             var targetType = handlerType(tryCatchNode.catchBlock);
             if (tryCatchNode.exceptionType != null) {
@@ -318,9 +355,8 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
             catchBlock.throw_(context.getExceptionTag());
         }
 
-        boolean needLabel = node.blockAfter != null && labels[node.blockAfter.getIndex()] == null;
         if (needLabel) {
-            labels[node.blockAfter.getIndex()] = catchBlock.list;
+            labels[node.blockAfter.getIndex()] = skipBuilder != null ? skipBuilder.list : catchBlock.list;
         }
         builder = tryInsn.getBody().builder();
         for (var part : body) {
@@ -332,10 +368,16 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
         if (needLabel) {
             labels[node.blockAfter.getIndex()] = null;
         }
-        builder = outerBuilder;
-        if (fallthroughHandler != null) {
-            storeException(fallthroughHandler);
+        for (var i = 0; i < catchHandlers.size(); ++i) {
+            var handler = catchHandlers.get(i);
+            builder = i + 1 < catchBuilders.size() ? catchBuilders.get(i + 1) : enclosingBuilder;
+            storeException(handler);
+            var label = labels[handler.getIndex()];
+            if (label != null) {
+                builder.breakTo(label);
+            }
         }
+        builder = outerBuilder;
     }
 
     // Consume exception right after the block which produces it. Handler is not necessarily emitted
@@ -362,6 +404,15 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
             return ref;
         }
         return throwableType();
+    }
+
+    // Whether the given label belongs to a loop or a block without result, which can't be a branch target
+    // carrying a value. Handler blocks always have the exception as their result; a void block labels a
+    // handler only when an enclosing try/catch's normal exit to that handler is labeled by its catch block
+    // or skip block.
+    private static boolean isValuelessLabel(WasmInstructionList label) {
+        return label != null && label.getBreakTarget() instanceof WasmBlock block
+                && (block.isLoop() || block.getType() == null);
     }
 
     private List<FlowTreeNode.TryCatch> extractTryCatches(FlowTreeNode.TryCatch node) {
