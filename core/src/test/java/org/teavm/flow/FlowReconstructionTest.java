@@ -1119,9 +1119,9 @@ public class FlowReconstructionTest {
                 program,
                 """
                 0: br 1
-                block_8: block
-                  block_2: block
-                    1: br block_2 3
+                block_2: block
+                  1: br block_2 3
+                  block_8: block
                     block_5: block
                       loop_3: loop
                         block_6: block
@@ -1137,9 +1137,9 @@ public class FlowReconstructionTest {
                     end
                     5: br block_2
                   end
-                  2: terminate
+                  8: terminate
                 end
-                8: terminate
+                2: terminate
                 """.stripIndent()
         );
     }
@@ -1495,6 +1495,34 @@ public class FlowReconstructionTest {
                   6: br block_2
                 end
                 2: terminate
+                """);
+    }
+
+    @Test
+    public void loopOuterTargetInTryCatchOfLoopHead() {
+        var program = buildProgram(new int[][] {
+                { 3 }, null, { 1, 5 }, { 1, 2 }, null, { 2 }
+        });
+        addExceptionHandler(program, 1, 3, null, 4);
+        assertFlow(
+                program,
+                """
+                0: br 3
+                block_4: block
+                  block_1: block
+                    3: br block_1 2
+                    loop_2: loop
+                      try
+                        2: br block_1 5
+                      catch null block_4
+                      5: br loop_2
+                    end
+                  end
+                  try
+                    1: terminate
+                  catch null block_4
+                end
+                4: terminate
                 """);
     }
 

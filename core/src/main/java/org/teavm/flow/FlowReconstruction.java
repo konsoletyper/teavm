@@ -281,38 +281,49 @@ public class FlowReconstruction {
         return result;
     }
 
+    // Returns successors in the order of priority: DFS visits the last one first, so it's placed farthest
+    // from the node.
     private int[] extractOrderedSuccessors(int node) {
-        var successors = cfg.outgoingEdges(node);
+        // Outer targets of the loop are treated as successors of loop head, which are visited before all other
+        // successors, regardless of what the comparator says. This is required for correctness: outer targets
+        // can be jumped to from code before the loop, so they must be placed after the loop's range. If DFS
+        // reached them from the loop's body first, they would be placed inside the range.
+        var outerTargets = loopOuterTargets[node];
+        if (outerTargets == null) {
+            outerTargets = new int[0];
+        }
+
+        var otherSuccessors = new IntArrayList();
+        for (var successor : cfg.outgoingEdges(node)) {
+            if (!hasSuccessor(outerTargets, successor)) {
+                otherSuccessors.add(successor);
+            }
+        }
         // Treat loop follow as a successor of loop head. Being an exit, it's visited before loop nodes,
         // so it's placed after all of them, including exits that we want to keep inside loop's range,
         // even if follow is only reachable through these exits.
         var follow = loopFollows[node];
-        if (follow >= 0 && !hasSuccessor(successors, follow)) {
-            successors = Arrays.copyOf(successors, successors.length + 1);
-            successors[successors.length - 1] = follow;
-        }
-        // Same for outer targets, so that they are placed after the loop. Otherwise, DFS can reach them through
-        // an exit that is kept inside loop's range, while they are also jumped to from code before the loop.
-        var outerTargets = loopOuterTargets[node];
-        if (outerTargets != null) {
-            for (var target : outerTargets) {
-                if (!hasSuccessor(successors, target)) {
-                    successors = Arrays.copyOf(successors, successors.length + 1);
-                    successors[successors.length - 1] = target;
-                }
-            }
+        if (follow >= 0 && !hasSuccessor(outerTargets, follow) && !otherSuccessors.contains(follow)) {
+            otherSuccessors.add(follow);
         }
         // Same for exits of try/catch regions, so that regions are not split by exits. Exits have less common
         // try/catches with header than nodes of the region, so they are visited before these nodes.
         var exits = tryExits[node];
         if (exits != null) {
             for (var exit : exits) {
-                if (!hasSuccessor(successors, exit)) {
-                    successors = Arrays.copyOf(successors, successors.length + 1);
-                    successors[successors.length - 1] = exit;
+                if (!hasSuccessor(outerTargets, exit) && !otherSuccessors.contains(exit)) {
+                    otherSuccessors.add(exit);
                 }
             }
         }
+
+        var result = new IntArrayList(otherSuccessors.size() + outerTargets.length);
+        result.add(sortSuccessors(node, otherSuccessors.toArray()));
+        result.add(sortSuccessors(node, outerTargets.clone()));
+        return result.toArray();
+    }
+
+    private int[] sortSuccessors(int node, int[] successors) {
         if (successors.length > 4) {
             // mergesort sorts in ascending order, while we need successors with highest priority to go first
             return IndirectSort.mergesort(successors, (a, b) -> compareSuccessors(node, b, a));
@@ -343,6 +354,8 @@ public class FlowReconstruction {
     }
 
     // Successors with higher rank are visited later by DFS, so they are placed closer to the node.
+    // Ranks only affect the quality of the produced code, correctness of loop ranges is ensured by visiting
+    // outer targets of loops first, see extractOrderedSuccessors.
     // Exits that should stay inside loop's range get the highest rank, so they are placed right after
     // the jumping node. Other exits get lower rank, so they are placed after the loop. Exception handlers
     // get lower rank, so that normal control flow can fall through after the end of try block. However,
