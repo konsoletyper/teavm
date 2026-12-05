@@ -335,9 +335,17 @@ public class FlowReconstruction {
     }
 
     private int compareSuccessors(int node, int a, int b) {
-        var r = commonTryCatchSize(node, a) - commonTryCatchSize(node, b);
+        // Successors that leave the loop are placed after the loop's range even when they share more try/catches
+        // with the node than the loop's own successors do. Otherwise an outer target of the loop (which may
+        // be jumped to from code before the loop) could be placed inside the loop's range.
+        var rankA = successorRank(node, a);
+        var rankB = successorRank(node, b);
+        var r = Boolean.compare(rankA >= 0, rankB >= 0);
         if (r == 0) {
-            r = Integer.compare(successorRank(node, a), successorRank(node, b));
+            r = commonTryCatchSize(node, a) - commonTryCatchSize(node, b);
+        }
+        if (r == 0) {
+            r = Integer.compare(rankA, rankB);
         }
         return r;
     }

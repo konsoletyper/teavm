@@ -1498,6 +1498,38 @@ public class FlowReconstructionTest {
                 """);
     }
 
+    @Test
+    public void loopOuterTargetInTryCatchOfLoopHead() {
+        // Block 1 is jumped to both from the loop head 2 and from block 3 before the loop, so it must be placed
+        // after the loop, although it shares the try/catch with the loop head, while the loop's block 5 does not
+        // (as when loop invariant motion inserts a block into the loop). Otherwise block 1 would be placed inside
+        // the loop's range, while the jump from block 3 needs it to end after the loop.
+        var program = buildProgram(new int[][] {
+                { 3 }, null, { 1, 5 }, { 1, 2 }, null, { 2 }
+        });
+        addExceptionHandler(program, 1, 3, null, 4);
+        assertFlow(
+                program,
+                """
+                0: br 3
+                block_4: block
+                  block_1: block
+                    3: br block_1 2
+                    loop_2: loop
+                      try
+                        2: br block_1 5
+                      catch null block_4
+                      5: br loop_2
+                    end
+                  end
+                  try
+                    1: terminate
+                  catch null block_4
+                end
+                4: terminate
+                """);
+    }
+
     private void assertFlow(Program program, String expected) {
         var flow = new FlowReconstruction().reconstruct(program);
         assertEquals(expected, formatFlow(flow));
