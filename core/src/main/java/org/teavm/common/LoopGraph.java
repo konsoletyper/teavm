@@ -172,20 +172,61 @@ public class LoopGraph implements Graph {
                     return bestLoop;
                 }
                 if (loop.parent.walkIndex < testLoop.walkIndex) {
-                    testLoop.parent = loop.parent;
-                    loop.parent = testLoop;
-                    break;
+                    loop.parent = mergeChains(loop.parent, testLoop);
+                    return bestLoop;
                 }
                 loop = loop.parent;
             }
             if (loop.parent == null && loop != testLoop) {
-                loop.parent = testLoop;
+                loop.parent = mergeChains(loop.parent, testLoop);
             }
             return bestLoop;
         } else {
-            testLoop.parent = bestLoop;
+            testLoop.parent = mergeChains(testLoop.parent, bestLoop);
             return testLoop;
         }
+    }
+
+    // Links two chains of loops, both sorted by descending walk index (an enclosing loop is always
+    // discovered before the loops it contains), into a single chain. Loops already present in both
+    // chains are linked once. Simply overwriting the parent of the inserted loop would drop the
+    // loops above it, which would make the loop unavailable to the nodes reporting it.
+    private LoopImpl mergeChains(LoopImpl first, LoopImpl second) {
+        if (first == null) {
+            return second;
+        }
+        if (second == null) {
+            return first;
+        }
+        if (first == second) {
+            return first;
+        }
+        LoopImpl head;
+        if (first.walkIndex >= second.walkIndex) {
+            head = first;
+            first = first.parent;
+        } else {
+            head = second;
+            second = second.parent;
+        }
+        var current = head;
+        while (first != null && second != null) {
+            if (first == second) {
+                current.parent = first;
+                return head;
+            }
+            if (first.walkIndex >= second.walkIndex) {
+                current.parent = first;
+                current = first;
+                first = first.parent;
+            } else {
+                current.parent = second;
+                current = second;
+                second = second.parent;
+            }
+        }
+        current.parent = first != null ? first : second;
+        return head;
     }
 
     public Loop loopAt(int index) {
