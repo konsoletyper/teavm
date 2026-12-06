@@ -252,7 +252,9 @@ public final class GC {
 
     @Export(name = "teavm_gc_fixHeap")
     public static void fixHeap() {
-        if (freeChunks > 0) {
+        // An allocation that takes all of a free chunk leaves no space for a header here:
+        // currentChunk points at the next object, which must stay intact
+        if (freeChunks > 0 && currentChunk.toAddress().isLessThan(currentChunkLimit)) {
             currentChunk.classReference = 0;
             currentChunk.size = (int) (currentChunkLimit.toLong() - currentChunk.toAddress().toLong());
         }
@@ -588,7 +590,8 @@ public final class GC {
         RuntimeBuffer prevBuffer = null;
         while (buffer != null) {
             var next = buffer.nextRef;
-            if ((buffer.classReference & RuntimeObject.GC_MARKED) == 0) {
+            // Not just the mark bit: young GC does not mark live objects of the old generation
+            if (!isMarked(buffer)) {
                 freeBufferContent(buffer);
             } else {
                 if (prevBuffer == null) {
@@ -615,7 +618,7 @@ public final class GC {
                 var fieldOffset = cls.enumValues.toInt();
                 var fieldAddress = buffer.toAddress().add(fieldOffset).add(Address.sizeOf());
                 var dataAddress = fieldAddress.getAddress();
-                if (dataAddress == null) {
+                if (dataAddress != null) {
                     free(dataAddress);
                 }
                 return;

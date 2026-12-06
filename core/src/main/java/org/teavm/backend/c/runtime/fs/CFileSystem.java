@@ -58,9 +58,13 @@ public class CFileSystem implements VirtualFileSystem {
     }
 
     CVirtualFile getByPath(String path) {
+        // The cache refers to the file weakly, so it must be kept here until it is returned:
+        // updating the cache allocates memory, and GC would clear the entry of a new file
         Entry entry = cache.get(path);
-        if (entry == null || entry.get() == null) {
-            entry = new Entry(new CVirtualFile(this, path), referenceQueue);
+        var file = entry != null ? entry.get() : null;
+        if (file == null) {
+            file = new CVirtualFile(this, path);
+            entry = new Entry(file, referenceQueue);
             cache.put(path, entry);
         }
         while (true) {
@@ -72,7 +76,7 @@ public class CFileSystem implements VirtualFileSystem {
                 cache.remove(staleEntry.path);
             }
         }
-        return entry.get();
+        return file;
     }
 
     @Override

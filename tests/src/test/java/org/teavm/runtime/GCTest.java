@@ -15,20 +15,25 @@
  */
 package org.teavm.runtime;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.lang.ref.WeakReference;
+import java.nio.ByteBuffer;
 import org.junit.jupiter.api.Test;
+import org.teavm.classlib.support.Reflectable;
 import org.teavm.junit.AsyncEnabled;
 import org.teavm.junit.EachTestCompiledSeparately;
 import org.teavm.junit.OnlyPlatform;
 import org.teavm.junit.SkipJVM;
 import org.teavm.junit.TeaVMTest;
 import org.teavm.junit.TestPlatform;
+import org.teavm.runtime.fs.VirtualFileSystemProvider;
 
 @TeaVMTest
 @OnlyPlatform(TestPlatform.C)
@@ -38,6 +43,10 @@ public class GCTest {
     private static final int MULTI_ARRAY_ROWS = 4096;
     private static final int MULTI_ARRAY_COLUMNS = 1024;
     private static final int CHECK_GC_COUNT = 5;
+    private static final int EXACT_FIT_PADDING = 64;
+    private static final int FILE_GC_COUNT = 50;
+    private static final int DIRECT_BUFFER_SIZE = 64;
+    private static final int DIRECT_BUFFER_PADDING = 256;
     private static Object sink;
     private static int[] checkedArray = new int[1];
     private static int[] checkedNull;
@@ -250,6 +259,164 @@ public class GCTest {
     }
 
     @Test
+    public void explicitGcAfterAllocationThatFillsFreeChunk() {
+        for (var length = 16; length <= 128; length += 16) {
+            fillFreeChunkAndCollect(length);
+        }
+    }
+
+    private static void fillFreeChunkAndCollect(int length) {
+        // Fill free chunks that are left between objects GC could not move, so that the objects below
+        // are allocated one after another
+        var padding = new Object[EXACT_FIT_PADDING];
+        for (var i = 0; i < padding.length; ++i) {
+            padding[i] = new byte[length];
+        }
+        var first = new byte[1];
+        sink = new byte[1];
+        var second = new byte[1];
+        sink = new byte[length];
+        var third = new byte[length];
+        for (var i = 0; i < third.length; ++i) {
+            third[i] = (byte) (i + 1);
+        }
+        // GC can't move objects referenced from the stack, so the two arrays, that only the sink
+        // referred to, leave free chunks between them: a small one and one for byte[length]
+        sink = null;
+        System.gc();
+        // The first free chunk is too small, the second one is filled completely,
+        // so the allocator stays right at the header of the next object
+        var filled = new byte[length];
+        System.gc();
+        assertSame(byte[].class, third.getClass());
+        assertEquals(length, third.length);
+        for (var i = 0; i < third.length; ++i) {
+            assertEquals((byte) (i + 1), third[i]);
+        }
+        forceGc();
+        assertSame(byte[].class, third.getClass());
+        // Everything above must stay reachable until this point
+        sink = new Object[] { padding, first, second, third, filled };
+    }
+
+    @Test
+    public void arrayCloneStaysWithinItsMemory() {
+        for (var length = 16; length <= 128; length += 16) {
+            cloneIntoFreeChunk(length);
+        }
+    }
+
+    private static void cloneIntoFreeChunk(int length) {
+        // Fill free chunks that are left between objects GC could not move, so that the objects below
+        // are allocated one after another
+        var padding = new Object[EXACT_FIT_PADDING];
+        for (var i = 0; i < padding.length; ++i) {
+            padding[i] = new byte[length];
+        }
+        var original = new byte[length];
+        for (var i = 0; i < original.length; ++i) {
+            original[i] = (byte) (i + 1);
+        }
+        var first = new byte[1];
+        sink = new byte[1];
+        var second = new byte[1];
+        sink = new byte[length];
+        var third = new byte[length];
+        for (var i = 0; i < third.length; ++i) {
+            third[i] = (byte) (-i - 1);
+        }
+        // GC can't move objects referenced from the stack, so the two arrays, that only the sink
+        // referred to, leave free chunks between them: a small one and one for byte[length]
+        sink = null;
+        System.gc();
+        // The first free chunk is too small, the copy takes the second one completely,
+        // so anything written past the end of the copy gets to the next object
+        var copy = original.clone();
+        assertSame(byte[].class, third.getClass());
+        assertEquals(length, third.length);
+        for (var i = 0; i < third.length; ++i) {
+            assertEquals((byte) (-i - 1), third[i]);
+        }
+        assertArrayEquals(original, copy);
+        forceGc();
+        assertSame(byte[].class, third.getClass());
+        // Everything above must stay reachable until this point
+        sink = new Object[] { padding, first, second, third, copy };
+    }
+
+    @Test
+    public void reflectivelyConstructedObjectSurvivesGcInConstructor() throws ReflectiveOperationException {
+        var constructor = ReflectivelyConstructed.class.getDeclaredConstructor(int.class);
+        for (var i = 0; i < CHECK_GC_COUNT; ++i) {
+            // Dead objects below the new object, so that defragmentation has a gap to move it into
+            makeGarbage();
+            var instance = constructor.newInstance(i);
+            assertSame(ReflectivelyConstructed.class, instance.getClass());
+            assertEquals(i, instance.value);
+            assertEquals(i + 1, instance.array[0]);
+            // The constructor fills the memory of collected objects; the next GC walks a corrupted heap,
+            // if the new object was one of them
+            sink = null;
+            forceGc();
+            assertEquals(i, instance.value);
+        }
+    }
+
+    @Test
+    @SkipJVM
+    public void fileLookupSurvivesGc() {
+        var fileSystem = VirtualFileSystemProvider.getInstance();
+        var index = 0;
+        for (var round = 0; round < FILE_GC_COUNT; ++round) {
+            var canary = new WeakReference<>(new Object());
+            // Each lookup of a new path allocates an object that represents the file and puts it
+            // into a cache. Sooner or later GC runs right when the cache is updated
+            while (canary.get() != null) {
+                assertNotNull(fileSystem.getFile("/teavm-gc-test/" + index++));
+            }
+        }
+    }
+
+    @Test
+    public void oldDirectBufferSurvivesYoungGc() {
+        // Becomes free memory together with the first buffer, which is allocated right after it
+        sink = new byte[DIRECT_BUFFER_PADDING];
+        var first = ByteBuffer.allocateDirect(DIRECT_BUFFER_SIZE);
+        var second = ByteBuffer.allocateDirect(DIRECT_BUFFER_SIZE);
+        for (var i = 0; i < DIRECT_BUFFER_SIZE; ++i) {
+            first.put(i, (byte) (i + 1));
+            second.put(i, (byte) (-i - 1));
+        }
+        // Full GC in the C backend; promotes both buffers to the old generation
+        System.gc();
+        forceGc();
+        for (var i = 0; i < DIRECT_BUFFER_SIZE; ++i) {
+            assertEquals((byte) (i + 1), first.get(i));
+            assertEquals((byte) (-i - 1), second.get(i));
+        }
+        first = null;
+        sink = null;
+        System.gc();
+        // Overwrites the memory of the first buffer, which the second one must not refer to anymore
+        var filler = new int[DIRECT_BUFFER_PADDING / 4 + 2];
+        for (var i = 0; i < filler.length; ++i) {
+            filler[i] = 0xDEADBEEF;
+        }
+        System.gc();
+        // Reuses the memory of the first buffer, if it was released
+        var third = ByteBuffer.allocateDirect(DIRECT_BUFFER_SIZE);
+        for (var i = 0; i < DIRECT_BUFFER_SIZE; ++i) {
+            third.put(i, (byte) 0x55);
+        }
+        forceGc();
+        for (var i = 0; i < DIRECT_BUFFER_SIZE; ++i) {
+            assertEquals((byte) (-i - 1), second.get(i));
+            assertEquals((byte) 0x55, third.get(i));
+        }
+        sink = filler;
+    }
+
+    @Test
     @AsyncEnabled
     public void handlersInLoopKeepValidRootsAcrossSuspension() throws InterruptedException {
         assertEquals(135, handlersInLoop(Node.list(10), Node.list(7), Node.list(5)));
@@ -314,6 +481,20 @@ public class GCTest {
                 head = node;
             }
             return head;
+        }
+    }
+
+    static class ReflectivelyConstructed {
+        int value;
+        int[] array;
+
+        @Reflectable
+        ReflectivelyConstructed(int value) {
+            this.value = value;
+            array = new int[] { value + 1 };
+            // The constructor does not use the object after this point, so only its caller keeps it alive
+            forceGc();
+            sink = overwriteFreeMemory();
         }
     }
 

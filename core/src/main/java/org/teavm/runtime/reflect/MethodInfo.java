@@ -48,7 +48,7 @@ public final class MethodInfo extends ReflectionInfo {
     @Intrinsified
     public native ClassInfo checkedExceptionType(int index);
 
-    @Unmanaged
+    // Not @Unmanaged: the called method can allocate, so the call must be a call site with GC roots
     @Intrinsified
     public native Object call(Object instance, Object[] args);
 
