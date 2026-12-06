@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.teavm.classlib.support.Reflectable;
 import org.teavm.junit.AsyncEnabled;
 import org.teavm.junit.TeaVMTest;
 
@@ -162,6 +163,44 @@ public class ClassTest {
         var cls = Class.forName("org.teavm.classlib.java.lang.ClassTest$ClassReferredByConstantName");
         assertArrayEquals(new Class<?>[] { Supplier.class }, cls.getInterfaces());
         assertEquals(Object.class, cls.getSuperclass());
+    }
+
+    @Test
+    public void classReachedAfterForNameIsCreatedByName() throws Exception {
+        // Class.forName is reached by dependency analysis before FoundByNameLate,
+        // which is only instantiated at the end of a chain of calls
+        var cls = Class.forName(foundByNameLateName());
+        var instance = cls.getDeclaredConstructor().newInstance();
+        assertEquals(FoundByNameLate.class, instance.getClass());
+        assertEquals("late", ((Supplier<?>) instance).get());
+        assertEquals("late", reachLate1().get());
+    }
+
+    private static String foundByNameLateName() {
+        return new StringBuilder("org.teavm.classlib.java.lang.ClassTest$").append("FoundByNameLate").toString();
+    }
+
+    private static Supplier<String> reachLate1() {
+        return reachLate2();
+    }
+
+    private static Supplier<String> reachLate2() {
+        return reachLate3();
+    }
+
+    private static Supplier<String> reachLate3() {
+        return new FoundByNameLate();
+    }
+
+    public static class FoundByNameLate implements Supplier<String> {
+        @Reflectable
+        public FoundByNameLate() {
+        }
+
+        @Override
+        public String get() {
+            return "late";
+        }
     }
 
     private static class ClassReferredByConstantName implements Supplier<String> {
