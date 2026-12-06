@@ -52,6 +52,39 @@ public class FlowReconstructionTest {
     }
 
     @Test
+    public void nestedLoopsDiscoveredInInnerFirstOrder() {
+        // Loops are nested three deep: loop 0 contains loop 1, which contains loop 3. Loop 3 is reached
+        // from loop 1's body, while block 4 branches back to both 1 and 3, so the loop that block 4
+        // belongs to is found below another one. Every loop that contains block 4 must be reported
+        // for it, otherwise the branches to 1 and 3 have no enclosing loop to break to.
+        var program = buildProgram(new int[][] {
+                { 1, 2 },
+                { 3 },
+                null,
+                { 0, 4 },
+                { 1, 3 },
+        });
+        assertFlow(
+                program,
+                """
+                block_2: block
+                  loop_0: loop
+                    0: br 1 block_2
+                    loop_1: loop
+                      1: br 3
+                      loop_3: loop
+                        3: br loop_0 4
+                        4: br loop_1 loop_3
+                      end
+                    end
+                  end
+                end
+                2: terminate
+                """.stripIndent()
+        );
+    }
+
+    @Test
     public void simpleIfThenElse() {
         var program = buildProgram(new int[][] {
                 { 1, 2 },

@@ -15,13 +15,19 @@
  */
 package org.teavm.common;
 
-import java.util.*;
+import com.carrotsearch.hppc.IntArrayList;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 public class LoopGraph implements Graph {
     private static class LoopImpl implements Loop {
-        public int head;
-        public LoopImpl parent;
-        public int walkIndex;
+        final int head;
+        LoopImpl parent;
+
+        LoopImpl(int head) {
+            this.head = head;
+        }
 
         @Override
         public int getHead() {
@@ -38,154 +44,127 @@ public class LoopGraph implements Graph {
             if (other == null) {
                 return true;
             }
-            Loop loop = this;
-            while (loop != null) {
+            for (Loop loop = this; loop != null; loop = loop.getParent()) {
                 if (loop == other) {
                     return true;
                 }
-                loop = loop.getParent();
             }
             return false;
         }
     }
 
-    private static class LoopFrame {
-        public int walkIndex;
-        public int index;
-        public int sortIndex;
-        public LoopImpl loop;
-        public boolean done;
-    }
+    private final Graph graph;
+    private final LoopImpl[] loops;
+    private final List<LoopImpl> knownLoops = new ArrayList<>();
 
-    private Graph graph;
-    private LoopImpl[] loops;
-    private LoopImpl[] loopSet;
-    private int[] walkIndexes;
+    // Filled by the DFS pass. Unreachable nodes have -1 in preorder and postorder
+    private int[] preorder;
+    private int[] postorder;
+    private int[] nodesInPreorder;
+    private int reachableCount;
 
     public LoopGraph(Graph graph) {
         this.graph = graph;
-        findLoops();
+        loops = new LoopImpl[graph.size()];
+        if (graph.size() > 0) {
+            walkDfs();
+            findLoops();
+        }
+    }
+
+    private void walkDfs() {
+        var size = graph.size();
+        preorder = new int[size];
+        postorder = new int[size];
+        nodesInPreorder = new int[size];
+        Arrays.fill(preorder, -1);
+        Arrays.fill(postorder, -1);
+
+        var stack = new int[size];
+        var successors = new int[size][];
+        var nextSuccessor = new int[size];
+        var depth = 0;
+        var postorderIndex = 0;
+
+        stack[depth++] = 0;
+        enter(0, successors);
+        while (depth > 0) {
+            var node = stack[depth - 1];
+            var nodeSuccessors = successors[node];
+            if (nextSuccessor[node] < nodeSuccessors.length) {
+                var successor = nodeSuccessors[nextSuccessor[node]++];
+                if (preorder[successor] < 0) {
+                    stack[depth++] = successor;
+                    enter(successor, successors);
+                }
+            } else {
+                --depth;
+                postorder[node] = postorderIndex++;
+                successors[node] = null;
+            }
+        }
+    }
+
+    private void enter(int node, int[][] successors) {
+        preorder[node] = reachableCount;
+        nodesInPreorder[reachableCount++] = node;
+        successors[node] = graph.outgoingEdges(node);
     }
 
     private void findLoops() {
-        int sz = graph.size();
-        loops = new LoopImpl[sz];
-        loopSet = new LoopImpl[sz];
-        walkIndexes = new int[sz];
-        LoopImpl[] createdLoops = new LoopImpl[sz];
-        LoopFrame[] frames = new LoopFrame[sz];
-        Deque<LoopFrame> stack = new ArrayDeque<>(sz * 4);
-        LoopFrame rootFrame = new LoopFrame();
-        stack.push(rootFrame);
-        int walkIndex = 0;
-        int lastSortIndex = sz - 1;
-        int loopSetSize = 0;
-        while (!stack.isEmpty()) {
-            LoopFrame frame = stack.pop();
-            if (frames[frame.index] == null) {
-                frames[frame.index] = frame;
-                frame.walkIndex = walkIndex++;
-                stack.push(frame);
-                int[] targetEdges = graph.outgoingEdges(frame.index);
-                for (int i = 0; i < targetEdges.length; ++i) {
-                    int next = targetEdges[i];
-                    LoopFrame nextFrame = frames[next];
-                    if (nextFrame == null) {
-                        nextFrame = new LoopFrame();
-                        nextFrame.index = next;
-                        stack.push(nextFrame);
-                    }
-                }
-            } else {
-                frame.sortIndex = lastSortIndex--;
-                frame.done = true;
-                LoopImpl bestLoop = null;
-                int[] targetEdges = graph.outgoingEdges(frame.index);
-                for (int i = 0; i < targetEdges.length; ++i) {
-                    int next = targetEdges[i];
-                    LoopFrame nextFrame = frames[next];
-                    LoopImpl loop = nextFrame.loop;
-                    if (!nextFrame.done) {
-                        loop = createdLoops[next];
-                        if (loop == null) {
-                            loop = new LoopImpl();
-                            loop.head = next;
-                            loop.walkIndex = nextFrame.walkIndex;
-                            createdLoops[next] = loop;
-                            loopSet[loopSetSize++] = loop;
-                        }
-                    } else {
-                        while (loop != null && loop.head == next) {
-                            loop = loop.parent;
-                        }
-                    }
+        var worklist = new IntArrayList();
+        for (var i = reachableCount - 1; i >= 0; --i) {
+            var head = nodesInPreorder[i];
+            LoopImpl loop = null;
+            for (var predecessor : graph.incomingEdges(head)) {
+                if (isReachable(predecessor) && isAncestor(head, predecessor)) {
                     if (loop == null) {
+                        loop = new LoopImpl(head);
+                        knownLoops.add(loop);
+                    }
+                    worklist.add(predecessor);
+                }
+            }
+            if (loop == null) {
+                continue;
+            }
+
+            // Head is never reached by walks of nested loops, so it's not assigned to any loop yet.
+            // Assigning it here also stops the walk when it reaches the head.
+            loops[head] = loop;
+            while (!worklist.isEmpty()) {
+                var node = worklist.removeLast();
+                var nodeLoop = loops[node];
+                int nextNode;
+                if (nodeLoop == null) {
+                    loops[node] = loop;
+                    nextNode = node;
+                } else {
+                    while (nodeLoop.parent != null) {
+                        nodeLoop = nodeLoop.parent;
+                    }
+                    if (nodeLoop == loop) {
+                        // Already visited by this walk
                         continue;
                     }
-                    bestLoop = chooseLoop(bestLoop, loop);
+                    nodeLoop.parent = loop;
+                    nextNode = nodeLoop.head;
                 }
-                frame.loop = bestLoop;
+                for (var predecessor : graph.incomingEdges(nextNode)) {
+                    if (isReachable(predecessor)) {
+                        worklist.add(predecessor);
+                    }
+                }
             }
-        }
-        loopSet = Arrays.copyOf(loopSet, loopSetSize);
-        for (int i = 0; i < frames.length; ++i) {
-            loops[i] = frames[i] != null ? frames[i].loop : null;
-            walkIndexes[i] = frames[i] != null ? frames[i].sortIndex : -1;
         }
     }
 
-    public static Loop commonSuperloop(Loop first, Loop second) {
-        if (first == second) {
-            return first;
-        }
-        List<Loop> firstPath = new ArrayList<>();
-        List<Loop> secondPath = new ArrayList<>();
-        while (first != null) {
-            firstPath.add(first);
-            first = first.getParent();
-        }
-        firstPath.add(null);
-        while (second != null) {
-            secondPath.add(second);
-            second = second.getParent();
-        }
-        secondPath.add(null);
-        Collections.reverse(firstPath);
-        Collections.reverse(secondPath);
-        int sz = Math.min(firstPath.size(), secondPath.size());
-        for (int i = 1; i < sz; ++i) {
-            if (firstPath.get(i) != secondPath.get(i)) {
-                return firstPath.get(i - 1);
-            }
-        }
-        return firstPath.get(sz - 1);
+    private boolean isReachable(int node) {
+        return preorder[node] >= 0;
     }
 
-    private LoopImpl chooseLoop(LoopImpl bestLoop, LoopImpl testLoop) {
-        if (bestLoop == null || bestLoop == testLoop) {
-            return testLoop;
-        }
-        if (bestLoop.walkIndex >= testLoop.walkIndex) {
-            LoopImpl loop = bestLoop;
-            while (loop.getParent() != null) {
-                if (loop == testLoop) {
-                    return bestLoop;
-                }
-                if (loop.parent.walkIndex < testLoop.walkIndex) {
-                    testLoop.parent = loop.parent;
-                    loop.parent = testLoop;
-                    break;
-                }
-                loop = loop.parent;
-            }
-            if (loop.parent == null && loop != testLoop) {
-                loop.parent = testLoop;
-            }
-            return bestLoop;
-        } else {
-            testLoop.parent = bestLoop;
-            return testLoop;
-        }
+    private boolean isAncestor(int ancestor, int node) {
+        return preorder[ancestor] <= preorder[node] && postorder[node] <= postorder[ancestor];
     }
 
     public Loop loopAt(int index) {
@@ -193,7 +172,7 @@ public class LoopGraph implements Graph {
     }
 
     public Loop[] knownLoops() {
-        return Arrays.copyOf(loopSet, loopSet.length);
+        return knownLoops.toArray(new Loop[0]);
     }
 
     @Override
@@ -229,9 +208,5 @@ public class LoopGraph implements Graph {
     @Override
     public int outgoingEdgesCount(int node) {
         return graph.outgoingEdgesCount(node);
-    }
-
-    public int indexAt(int node) {
-        return walkIndexes[node];
     }
 }
