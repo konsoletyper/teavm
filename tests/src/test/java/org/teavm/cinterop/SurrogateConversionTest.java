@@ -41,6 +41,13 @@ public class SurrogateConversionTest {
     }
 
     @Test
+    public void rejectsUnpairedSurrogatesWhileEncoding() {
+        assertTrue(useUtf8Locale(), "A UTF-8 C locale is required");
+        assertEquals(0, checkInvalidSurrogateEncoding(),
+                "The encoder must return the valid prefix before an unpaired surrogate");
+    }
+
+    @Test
     public void decodesSurrogatePair() {
         assertTrue(useUtf8Locale(), "A UTF-8 C locale is required");
         assertEquals(0, checkSurrogateDecoding(),
@@ -68,6 +75,10 @@ public class SurrogateConversionTest {
     @Import(name = "checkSurrogateEncoding")
     @Include("surrogate-conversion.h")
     private static native int checkSurrogateEncoding();
+
+    @Import(name = "checkInvalidSurrogateEncoding")
+    @Include("surrogate-conversion.h")
+    private static native int checkInvalidSurrogateEncoding();
 
     @Import(name = "checkSurrogateDecoding")
     @Include("surrogate-conversion.h")

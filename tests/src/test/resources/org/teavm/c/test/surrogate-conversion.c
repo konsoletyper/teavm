@@ -17,6 +17,24 @@ int32_t checkSurrogateEncoding(void) {
     return !matches;
 }
 
+int32_t checkInvalidSurrogateEncoding(void) {
+    char16_t inputs[][4] = {
+        { 'A', 0xD83D }, // Trailing high surrogate.
+        { 'A', 0xD83D, 'B' }, // High surrogate followed by a BMP character.
+        { 'A', 0xDE00, 'B' }, // Low surrogate without a high surrogate.
+    };
+    int32_t lengths[] = { 2, 3, 3 };
+    for (size_t i = 0; i < sizeof(inputs) / sizeof(inputs[0]); ++i) {
+        char* output = teavm_char16ToMb(inputs[i], lengths[i]);
+        int32_t matches = strcmp(output, "A") == 0;
+        free(output);
+        if (!matches) {
+            return (int32_t) i + 1;
+        }
+    }
+    return 0;
+}
+
 int32_t checkSurrogateDecoding(void) {
     char input[] = "\xF0\x9F\x98\x80";
     int32_t length;
@@ -50,6 +68,7 @@ int32_t checkInvalidSurrogateDecoding(void) {
         "A\xED\xA0\xBD" "B", // Direct encoding of a high surrogate.
         "A\xED\xB8\x80" "B", // Direct encoding of a low surrogate.
         "A\xF0\x9F\x98" "B", // Invalid final continuation byte.
+        "A\xF0\x8F\xBF\xBF" "B", // Overlong encoding.
     };
     for (size_t i = 0; i < sizeof(inputs) / sizeof(inputs[0]); ++i) {
         if (!decodesOnlyPrefix(inputs[i])) {

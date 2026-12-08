@@ -41,9 +41,9 @@ int32_t teavm_equals(TeaVM_String* first, TeaVM_String* second) {
 size_t teavm_mbSize(char16_t* javaChars, int32_t javaCharsCount) {
     size_t sz = 0;
     char buffer[8];
-    mbstate_t state = {0};
+    TeaVM_MbState state = {0};
     for (int32_t i = 0; i < javaCharsCount; ++i) {
-        size_t result = c16rtomb(buffer, javaChars[i], &state);
+        size_t result = teavm_c16rtomb(buffer, javaChars[i], &state);
         if (result == (size_t) -1) {
             break;
         }
@@ -53,12 +53,12 @@ size_t teavm_mbSize(char16_t* javaChars, int32_t javaCharsCount) {
 }
 
 static int32_t teavm_decodeMb(char* cstring, size_t count, char16_t* chars) {
-    mbstate_t state = {0};
+    TeaVM_MbState state = {0};
     int32_t sz = 0;
     // A low surrogate can still be pending after all input bytes are consumed.
     while (1) {
         char16_t unit;
-        size_t result = mbrtoc16(&unit, cstring, count, &state);
+        size_t result = teavm_mbrtoc16(&unit, cstring, count, &state);
         if (result == 0 || result == (size_t) -1 || result == (size_t) -2) {
             break;
         }
@@ -88,9 +88,9 @@ char* teavm_stringToC(void* obj) {
     char* result = malloc(sz + 1);
 
     char* dst = result;
-    mbstate_t state = {0};
+    TeaVM_MbState state = {0};
     for (int32_t i = 0; i < charArray->size; ++i) {
-        size_t charResult = c16rtomb(dst, javaChars[i], &state);
+        size_t charResult = teavm_c16rtomb(dst, javaChars[i], &state);
         if (charResult == (size_t) -1) {
             break;
         }
@@ -177,9 +177,9 @@ char* teavm_char16ToMb(char16_t* javaChars, int32_t length) {
     char* cchars = malloc(sz + 1);
 
     char* dst = cchars;
-    mbstate_t state = {0};
+    TeaVM_MbState state = {0};
     for (int32_t i = 0; i < length; ++i) {
-        size_t result = c16rtomb(dst, javaChars[i], &state);
+        size_t result = teavm_c16rtomb(dst, javaChars[i], &state);
         if (result == -1) {
             break;
         }
