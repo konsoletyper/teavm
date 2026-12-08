@@ -2,9 +2,6 @@
 #include "../string.h"
 #include <locale.h>
 #include <string.h>
-#if defined(__unix__) || defined(__APPLE__)
-#include <unistd.h>
-#endif
 
 int32_t useUtf8Locale(void) {
     return setlocale(LC_CTYPE, "C.UTF-8") != NULL
@@ -39,24 +36,13 @@ static int32_t decodesOnlyPrefix(char* input) {
 
 int32_t checkTruncatedSurrogateDecoding(void) {
     char input[] = "A\xF0\x9F\x98";
-    // The fallback decoder can repeatedly report incomplete input while teavm_c16Size
-    // retries without advancing. The C test runner waits indefinitely, so use an alarm
-    // to make the test fail if the conversion hangs.
-#if defined(__unix__) || defined(__APPLE__)
-    alarm(5);
-#endif
-    int32_t failedLength = 0;
     for (int32_t length = 3; length > 0; --length) {
         input[length + 1] = '\0';
         if (!decodesOnlyPrefix(input)) {
-            failedLength = length;
-            break;
+            return length;
         }
     }
-#if defined(__unix__) || defined(__APPLE__)
-    alarm(0);
-#endif
-    return failedLength;
+    return 0;
 }
 
 int32_t checkInvalidSurrogateDecoding(void) {
