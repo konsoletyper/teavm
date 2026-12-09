@@ -283,6 +283,18 @@ public class ClassTest {
     }
 
     @Test
+    public void nameOfDeclaringClass() {
+        assertEquals("org.teavm.classlib.java.lang.ClassTest$DeclaringOuter",
+                DeclaringOuter.Nested.class.getDeclaringClass().getName());
+    }
+
+    @Test
+    public void nameOfEnclosingClass() {
+        assertEquals("org.teavm.classlib.java.lang.ClassTest$EnclosingOuter",
+                EnclosingOuter.Nested.class.getEnclosingClass().getName());
+    }
+
+    @Test
     public void annotationsExposed() {
         var annotations = A.class.getAnnotations();
         assertTrue(Stream.of(annotations).anyMatch(a -> a instanceof TestAnnot));
@@ -477,6 +489,16 @@ public class ClassTest {
         }
         
         public static class D {
+        }
+    }
+
+    static class DeclaringOuter {
+        static class Nested {
+        }
+    }
+
+    static class EnclosingOuter {
+        static class Nested {
         }
     }
 }

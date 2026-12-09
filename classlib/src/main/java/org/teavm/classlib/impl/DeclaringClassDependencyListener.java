@@ -34,6 +34,8 @@ public class DeclaringClassDependencyListener extends AbstractDependencyListener
                         var cls = agent.getClassSource().get(className);
                         if (cls != null && cls.getOwnerName() != null) {
                             agent.linkClass(cls.getOwnerName());
+                            method.getResult().getClassValueNode().propagate(
+                                    agent.getType(ValueType.object(cls.getOwnerName())));
                         }
                     });
                     break;
@@ -46,6 +48,8 @@ public class DeclaringClassDependencyListener extends AbstractDependencyListener
                         var cls = agent.getClassSource().get(className);
                         if (cls != null && cls.getDeclaringClassName() != null) {
                             agent.linkClass(cls.getDeclaringClassName());
+                            method.getResult().getClassValueNode().propagate(
+                                    agent.getType(ValueType.object(cls.getDeclaringClassName())));
                         }
                     });
                     break;
