@@ -890,27 +890,10 @@ public class FlowReconstruction {
     }
 
     private void updateTryCatch(BasicBlock block) {
-        var index = block.getTryCatchBlocks().size();
-        if (currentTryCatch == null) {
-            index = 0;
-        } else if (currentTryCatch.depth > index) {
-            while (currentTryCatch != null && currentTryCatch.depth > index) {
-                currentTryCatch = currentTryCatch.next;
-            }
-        } else {
-            index = currentTryCatch.depth;
-        }
-        while (index > 0) {
-            var tryCatchBlock = block.getTryCatchBlocks().get(block.getTryCatchBlocks().size() - index);
-            if (Objects.equals(tryCatchBlock.getExceptionType(), currentTryCatch.exceptionType)
-                    && tryCatchBlock.getHandler() == currentTryCatch.handler) {
-                break;
-            }
-            currentTryCatch = currentTryCatch.next;
-            --index;
-        }
-        for (var i = index; i < block.getTryCatchBlocks().size(); ++i) {
-            var tryCatchBlock = block.getTryCatchBlocks().get(block.getTryCatchBlocks().size() - i - 1);
+        var tryCatchBlocks = block.getTryCatchBlocks();
+        currentTryCatch = commonTryCatch(currentTryCatch, block);
+        for (var i = currentTryCatch != null ? currentTryCatch.depth : 0; i < tryCatchBlocks.size(); ++i) {
+            var tryCatchBlock = tryCatchBlocks.get(tryCatchBlocks.size() - i - 1);
             currentTryCatch = new TryCatchInfo(tryCatchBlock.getExceptionType(), tryCatchBlock.getHandler(),
                     currentTryCatch, i + 1);
         }
@@ -918,25 +901,20 @@ public class FlowReconstruction {
 
     // Longest suffix of try/catch chain which is also an outer part of the block's try/catches
     private static TryCatchInfo commonTryCatch(TryCatchInfo tryCatch, BasicBlock block) {
-        while (tryCatch != null && !coversBlock(tryCatch, block)) {
+        var tryCatchBlocks = block.getTryCatchBlocks();
+        while (tryCatch != null && tryCatch.depth > tryCatchBlocks.size()) {
             tryCatch = tryCatch.next;
         }
-        return tryCatch;
-    }
-
-    private static boolean coversBlock(TryCatchInfo tryCatch, BasicBlock block) {
-        var tryCatchBlocks = block.getTryCatchBlocks();
+        // Common part ends right before the outermost level where the chain and block's try/catches differ
+        var result = tryCatch;
         for (; tryCatch != null; tryCatch = tryCatch.next) {
-            if (tryCatch.depth > tryCatchBlocks.size()) {
-                return false;
-            }
             var tryCatchBlock = tryCatchBlocks.get(tryCatchBlocks.size() - tryCatch.depth);
             if (tryCatchBlock.getHandler() != tryCatch.handler
                     || !Objects.equals(tryCatchBlock.getExceptionType(), tryCatch.exceptionType)) {
-                return false;
+                result = tryCatch.next;
             }
         }
-        return true;
+        return result;
     }
 
     private static TryCatchInfo commonTryCatch(TryCatchInfo a, TryCatchInfo b) {

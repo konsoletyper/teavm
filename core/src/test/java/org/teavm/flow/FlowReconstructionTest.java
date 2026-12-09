@@ -1502,6 +1502,49 @@ public class FlowReconstructionTest {
         );
     }
 
+    // Nodes 1 and 2 have the same innermost try/catch, but different outer ones. Node 1 must not be placed
+    // in the try/catches of node 2 just because the innermost ones match.
+    @Test
+    public void tryCatchChainsDifferingOnlyInOuterLevels() {
+        var program = buildProgram(new int[][] {
+                { 2 }, { 0 }, { 1, 2, 2 }, { 0 }
+        });
+        addExceptionHandler(program, 0, 3, "java.lang.Exception", 3);
+        addExceptionHandler(program, 0, 1, null, 3);
+        addExceptionHandler(program, 2, 3, null, 3);
+        addExceptionHandler(program, 0, 1, "java.lang.Exception", 3);
+        addExceptionHandler(program, 1, 2, "java.lang.Exception", 3);
+        assertFlow(
+                program,
+                """
+                loop_0: loop
+                  block_3: block
+                    try
+                      try
+                        try
+                          0: br 2
+                        catch java.lang.Exception block_3
+                      catch null block_3
+                    catch java.lang.Exception block_3
+                    try
+                      try
+                        loop_2: loop
+                          2: br loop_2 loop_2 1
+                        end
+                      catch java.lang.Exception block_3
+                    catch null block_3
+                    try
+                      try
+                        1: br loop_0
+                      catch java.lang.Exception block_3
+                    catch java.lang.Exception block_3
+                  end
+                  3: br loop_0
+                end
+                """.stripIndent()
+        );
+    }
+
     // Handler 7 is shared by node 1 before the loop and node 4 inside the loop. DFS reaches it through the loop
     // first, so unless it's treated as loop's outer target, it's placed inside loop's range, and block_7 would
     // cross the loop.
