@@ -163,11 +163,10 @@ public class FlowReconstruction {
         private void reconstructLoop() {
             var node = nodeOrder[currentIndex];
             var loop = new FlowTreeNode.Loop(program.basicBlockAt(node));
+            var initialTryCatch = currentTryCatch;
             reconstructRange(loop.body, loopEnds[node]);
-            var commonTryCatch = commonTryCatch(localTryCatch, currentTryCatch);
-            closeTryCatches(commonTryCatch, loop.head);
+            openAssumedTryCatches(commonTryCatch(initialTryCatch, currentTryCatch), loop.head);
             target.add(loop);
-            currentTryCatch = commonTryCatch;
         }
 
         private void reconstructBlocks(int index) {
@@ -194,9 +193,22 @@ public class FlowReconstruction {
                 }
                 initialTryCatch = commonTryCatch(initialTryCatch, currentTryCatch);
             }
+            openAssumedTryCatches(initialTryCatch, firstBlock);
+            target.add(block);
+        }
+
+        // Called after reconstructing a loop or block, before adding it to target.
+        //
+        // The body of a loop or block is reconstructed as if try/catches of its first node were already open.
+        // However, nobody opens them before reconstructing the body. Instead, when the body meets a node
+        // not covered by such try/catch, it wraps everything it has produced so far in this try/catch.
+        //
+        // assumedTryCatch is what remains: try/catches that the body never closed, i.e. which cover the whole
+        // loop or block. This method opens them around the loop or block.
+        private void openAssumedTryCatches(TryCatchInfo assumedTryCatch, BasicBlock firstBlock) {
+            currentTryCatch = assumedTryCatch;
             closeTryCatches(commonTryCatch(localTryCatch, currentTryCatch), firstBlock);
             openTryCatches();
-            target.add(block);
         }
 
         private FlowTreeNode.Region getLastRegion() {
