@@ -1279,6 +1279,22 @@ public class BitSetTest {
     }
 
     @Test
+    public void previousSetBitWhenStorageIsFull() {
+        var bs = new BitSet();
+        bs.set(63);
+        assertEquals(63, bs.previousSetBit(100));
+        assertEquals(63, bs.previousSetBit(64));
+        assertEquals(63, bs.previousSetBit(63));
+
+        bs = new BitSet(32);
+        bs.set(31);
+        assertEquals(31, bs.previousSetBit(32));
+
+        assertEquals(-1, new BitSet().previousSetBit(100));
+        assertEquals(-1, new BitSet(0).previousSetBit(5));
+    }
+
+    @Test
     public void previousClearBitFound() {
         BitSet bs = new BitSet();
         bs.set(0, 10);

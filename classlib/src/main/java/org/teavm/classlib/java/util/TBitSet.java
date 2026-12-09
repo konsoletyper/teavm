@@ -374,7 +374,10 @@ public class TBitSet extends TObject implements TCloneable, TSerializable {
             }
         }
         if (fromIndex >= length) {
-            fromIndex = length;
+            if (length == 0) {
+                return -1;
+            }
+            fromIndex = length - 1;
         }
         int index = fromIndex / 32;
         int val = data[index];
