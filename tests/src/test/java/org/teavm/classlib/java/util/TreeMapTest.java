@@ -56,6 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
@@ -848,5 +849,93 @@ public class TreeMapTest {
         } catch (NoSuchElementException e) {
             // ok
         }
+    }
+
+    private static TreeMap<Integer, String> createViewRemovalMap() {
+        var map = new TreeMap<Integer, String>();
+        for (var key : new int[] { 1, 5, 9, 12, 20 }) {
+            map.put(key, "v" + key);
+        }
+        return map;
+    }
+
+    @Test
+    public void clearHeadMapKeepsEntriesOutsideView() {
+        var map = createViewRemovalMap();
+        map.headMap(6).clear();
+        assertEquals("{9=v9, 12=v12, 20=v20}", map.toString());
+
+        map = createViewRemovalMap();
+        map.headMap(9, true).clear();
+        assertEquals("{12=v12, 20=v20}", map.toString());
+    }
+
+    @Test
+    public void clearSubMapKeepsEntriesOutsideView() {
+        var map = createViewRemovalMap();
+        map.subMap(5, 13).clear();
+        assertEquals("{1=v1, 20=v20}", map.toString());
+
+        map = createViewRemovalMap();
+        map.subMap(5, false, 12, true).clear();
+        assertEquals("{1=v1, 5=v5, 20=v20}", map.toString());
+    }
+
+    @Test
+    public void clearTailMap() {
+        var map = createViewRemovalMap();
+        map.tailMap(9).clear();
+        assertEquals("{1=v1, 5=v5}", map.toString());
+    }
+
+    @Test
+    public void clearDescendingViewsKeepsEntriesOutsideView() {
+        var map = createViewRemovalMap();
+        map.descendingMap().headMap(9).clear();
+        assertEquals("{1=v1, 5=v5, 9=v9}", map.toString());
+
+        map = createViewRemovalMap();
+        map.descendingMap().subMap(20, false, 5, false).clear();
+        assertEquals("{1=v1, 5=v5, 20=v20}", map.toString());
+
+        map = createViewRemovalMap();
+        map.headMap(13, false).descendingMap().clear();
+        assertEquals("{20=v20}", map.toString());
+    }
+
+    @Test
+    public void removeThroughViewCollectionsKeepsEntriesOutsideView() {
+        var map = createViewRemovalMap();
+        map.headMap(10).keySet().clear();
+        assertEquals("{12=v12, 20=v20}", map.toString());
+
+        map = createViewRemovalMap();
+        map.headMap(10).values().clear();
+        assertEquals("{12=v12, 20=v20}", map.toString());
+
+        map = createViewRemovalMap();
+        map.headMap(10).entrySet().clear();
+        assertEquals("{12=v12, 20=v20}", map.toString());
+
+        map = createViewRemovalMap();
+        map.subMap(2, 15).keySet().removeIf(k -> true);
+        assertEquals("{1=v1, 20=v20}", map.toString());
+
+        map = createViewRemovalMap();
+        map.subMap(2, 15).entrySet().removeIf(e -> e.getKey() > 6);
+        assertEquals("{1=v1, 5=v5, 20=v20}", map.toString());
+    }
+
+    @Test
+    public void iteratorRemoveInBoundedView() {
+        var map = createViewRemovalMap();
+        var it = map.headMap(10).keySet().iterator();
+        var visited = new ArrayList<Integer>();
+        while (it.hasNext()) {
+            visited.add(it.next());
+            it.remove();
+        }
+        assertEquals(List.of(1, 5, 9), visited);
+        assertEquals("{12=v12, 20=v20}", map.toString());
     }
 }

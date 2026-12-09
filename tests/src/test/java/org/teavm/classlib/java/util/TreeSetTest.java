@@ -207,4 +207,23 @@ public class TreeSetTest {
         assertFalse(set.remove(1));
         assertFalse(set.remove(3));
     }
+
+    @Test
+    public void clearBoundedViewKeepsElementsOutsideView() {
+        var set = new TreeSet<>(List.of(1, 5, 9, 12, 20));
+        set.headSet(6).clear();
+        assertEquals("[9, 12, 20]", set.toString());
+
+        set = new TreeSet<>(List.of(1, 5, 9, 12, 20));
+        set.subSet(5, 13).clear();
+        assertEquals("[1, 20]", set.toString());
+
+        set = new TreeSet<>(List.of(1, 5, 9, 12, 20));
+        set.descendingSet().headSet(9).clear();
+        assertEquals("[1, 5, 9]", set.toString());
+
+        set = new TreeSet<>(List.of(1, 5, 9, 12, 20));
+        set.headSet(13).removeIf(x -> x > 3);
+        assertEquals("[1, 20]", set.toString());
+    }
 }
