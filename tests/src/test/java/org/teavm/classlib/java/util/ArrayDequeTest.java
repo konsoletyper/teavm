@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
@@ -336,6 +338,74 @@ public class ArrayDequeTest {
             // ok
         }
         assertArrayEquals(new String[] { "d", "a" }, deque.toArray());
+    }
+
+    @Test
+    public void iteratorRemove() {
+        checkIteratorRemove(false);
+    }
+
+    @Test
+    public void descendingIteratorRemove() {
+        checkIteratorRemove(true);
+    }
+
+    private void checkIteratorRemove(boolean descending) {
+        for (var size = 0; size <= 7; ++size) {
+            for (var shift = 0; shift < 20; ++shift) {
+                for (var front = 0; front <= size; ++front) {
+                    for (var mask = 0; mask < 1 << size; ++mask) {
+                        checkIteratorRemove(descending, size, shift, front, mask);
+                    }
+                }
+            }
+        }
+    }
+
+    // Builds a deque with elements 0..size-1:
+    // `shift` moves head/tail positions inside the backing storage, `front` elements are prepended with addFirst.
+    // Then iterates over it, removing elements whose bit is set in `mask`.
+    private void checkIteratorRemove(boolean descending, int size, int shift, int front, int mask) {
+        var deque = new ArrayDeque<Integer>();
+        for (var i = 0; i < shift; ++i) {
+            deque.addLast(-1);
+            deque.removeFirst();
+        }
+        for (var i = front; i < size; ++i) {
+            deque.addLast(i);
+        }
+        for (var i = front - 1; i >= 0; --i) {
+            deque.addFirst(i);
+        }
+
+        var expectedVisited = new ArrayList<Integer>();
+        var expectedRemaining = new ArrayList<Integer>();
+        for (var i = 0; i < size; ++i) {
+            var value = descending ? size - 1 - i : i;
+            expectedVisited.add(value);
+            if ((mask & (1 << value)) == 0) {
+                expectedRemaining.add(value);
+            }
+        }
+        if (descending) {
+            Collections.reverse(expectedRemaining);
+        }
+
+        var visited = new ArrayList<Integer>();
+        var it = descending ? deque.descendingIterator() : deque.iterator();
+        while (it.hasNext()) {
+            var value = it.next();
+            visited.add(value);
+            if (value != null && (mask & (1 << value)) != 0) {
+                it.remove();
+            }
+        }
+
+        var description = "descending=" + descending + ", size=" + size + ", shift=" + shift
+                + ", front=" + front + ", mask=" + mask;
+        assertEquals(expectedVisited, visited, description);
+        assertEquals(expectedRemaining, new ArrayList<>(deque), description);
+        assertEquals(expectedRemaining.size(), deque.size(), description);
     }
 
     @Test
