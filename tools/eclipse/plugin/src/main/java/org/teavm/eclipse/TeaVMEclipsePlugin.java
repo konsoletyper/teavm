@@ -53,7 +53,7 @@ public class TeaVMEclipsePlugin extends AbstractUIPlugin {
     }
 
     public static IStatus makeError(Throwable e) {
-        return new Status(IStatus.ERROR, ID, "Error occured", e);
+        return new Status(IStatus.ERROR, ID, "Error occurred", e);
     }
 
     public static void logError(Throwable e) {
