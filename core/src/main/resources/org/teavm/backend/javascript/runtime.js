@@ -135,17 +135,6 @@ let $rt_cls = (cls) => {
 
 let $rt_objcls = () => teavm_javaClass("java.lang.Object");
 
-let $rt_getThread = () => {
-    if (teavm_javaMethodExists("java.lang.Thread", "currentThread()Ljava/lang/Thread;")) {
-        return teavm_javaMethod("java.lang.Thread", "currentThread()Ljava/lang/Thread;")();
-    }
-}
-let $rt_setThread = t => {
-    if (teavm_javaMethodExists("java.lang.Thread", "setCurrentThread(Ljava/lang/Thread;)V")) {
-        return teavm_javaMethod("java.lang.Thread", "setCurrentThread(Ljava/lang/Thread;)V")(t);
-    }
-}
-
 let $rt_apply = (instance, method, args) => instance[method].apply(instance, args);
 
 let $rt_apply_topLevel = (method, args) => method.apply(null, args);

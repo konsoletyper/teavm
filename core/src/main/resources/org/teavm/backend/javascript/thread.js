@@ -22,6 +22,7 @@ function TeaVMThread(runner) {
     this.runner = runner;
     this.attribute = null;
     this.completeCallback = null;
+    this.threadObject = null;
 }
 TeaVMThread.prototype.push = function() {
     for (let i = 0; i < arguments.length; ++i) {
@@ -115,4 +116,12 @@ let $rt_currentNativeThread = null;
 let $rt_nativeThread = () => $rt_currentNativeThread;
 let $rt_invalidPointer = () => {
     throw new teavm_globals.Error("Invalid recorded state");
+}
+let $rt_setThreadObject = threadObject => {
+    let nativeThread = $rt_requireNativeThread();
+    nativeThread.threadObject = threadObject;
+}
+let $rt_getThreadObject = () => {
+    let nativeThread = $rt_nativeThread();
+    return nativeThread !== null ? nativeThread.threadObject : null;
 }

@@ -33,10 +33,14 @@ public class TReferenceQueue<T> {
         return remove(0);
     }
 
-    @Async
-    public native TReference<T> remove(long timeout) throws InterruptedException;
+    public TReference<T> remove(long timeout) throws InterruptedException {
+        return remove(timeout, TThread.currentThread());
+    }
 
-    public void remove(long timeout, AsyncCallback<TReference<T>> callback) {
+    @Async
+    public native TReference<T> remove(long timeout, TThread thread) throws InterruptedException;
+
+    public void remove(long timeout, TThread thread, AsyncCallback<TReference<T>> callback) {
         var ref = poll();
         if (ref != null) {
             callback.complete(ref);
@@ -45,7 +49,7 @@ public class TReferenceQueue<T> {
             if (timeout != 0) {
                 callbackWrapper.id = EventQueue.offer(callbackWrapper, timeout + System.currentTimeMillis());
             }
-            TThread.currentThread().interruptHandler = callbackWrapper;
+            thread.interruptHandler = callbackWrapper;
             registerCallback(callbackWrapper);
         }
     }

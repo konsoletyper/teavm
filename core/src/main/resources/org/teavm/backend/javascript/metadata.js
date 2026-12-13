@@ -77,9 +77,7 @@ let $rt_metadata = data => {
         }
 
         let clinit = data[i++];
-        m.clinit = clinit !== 0
-            ? () => { m.clinit = () => {}; clinit(); }
-            : () => {};
+        m.clinit = clinit !== 0 ? clinit : () => {};
 
         let virtualMethods = data[i++];
         if (virtualMethods !== 0) {

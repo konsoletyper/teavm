@@ -47,6 +47,8 @@ public final class Fiber {
     private static Fiber current;
     private static PendingCall lastPendingCall;
 
+    public Object threadObject;
+
     private Fiber(FiberRunner runner, boolean daemon) {
         this.runner = runner;
         this.daemon = daemon;
@@ -258,7 +260,6 @@ public final class Fiber {
                     + "(perhaps, from native JS method). See https://teavm.org/docs/runtime/coroutines.html "
                     + "('Interaction with JavaScript' section)");
         }
-        Thread javaThread = Thread.currentThread();
         if (fiber.isResuming()) {
             fiber.state = STATE_RUNNING;
             // Take the outcome of this call and clear it, so that it does not leak into a later call. Without
@@ -275,7 +276,7 @@ public final class Fiber {
         current = null;
         try {
             var pendingCall = new PendingCall(call, lastPendingCall);
-            pendingCall.callback = new AsyncCallbackImpl(pendingCall, javaThread, fiber);
+            pendingCall.callback = new AsyncCallbackImpl(pendingCall, fiber);
             call.run(pendingCall.callback);
             if (pendingCall.callback.state == AsyncCallbackImpl.RESOLVED_WITH_VALUE) {
                 return pendingCall.callback.resolvedResult;
@@ -301,22 +302,18 @@ public final class Fiber {
         static final int RESOLVED_WITH_EXCEPTION = 3;
 
         PendingCall pendingCall;
-        Thread javaThread;
         Fiber fiber;
         int state;
         Object resolvedResult;
 
-        AsyncCallbackImpl(PendingCall pendingCall, Thread javaThread, Fiber fiber) {
+        AsyncCallbackImpl(PendingCall pendingCall, Fiber fiber) {
             this.pendingCall = pendingCall;
-            this.javaThread = javaThread;
             this.fiber = fiber;
         }
 
         @Override
         public void complete(Object result) {
             if (state == SUSPENDED) {
-                setCurrentThread(javaThread);
-                javaThread = null;
                 Fiber fiber = this.fiber;
                 this.fiber = null;
                 fiber.result = result;
@@ -331,8 +328,6 @@ public final class Fiber {
         @Override
         public void error(Throwable e) {
             if (state == SUSPENDED) {
-                setCurrentThread(javaThread);
-                javaThread = null;
                 Fiber fiber = this.fiber;
                 this.fiber = null;
                 fiber.exception = e;
@@ -357,8 +352,6 @@ public final class Fiber {
             pendingCall = null;
         }
     }
-
-    static native void setCurrentThread(Thread thread);
 
     public static void start(FiberRunner runner, boolean daemon) {
         new Fiber(runner, daemon).start();

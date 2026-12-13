@@ -51,4 +51,12 @@ public final class Platform {
     private static void launchThread(PlatformRunnable runnable) {
         runnable.run();
     }
+
+    @GeneratedBy(PlatformGenerator.class)
+    @PluggableDependency(PlatformGenerator.class)
+    public static native void setThreadObject(Object threadObject);
+
+    @GeneratedBy(PlatformGenerator.class)
+    @PluggableDependency(PlatformGenerator.class)
+    public static native Object getThreadObject();
 }

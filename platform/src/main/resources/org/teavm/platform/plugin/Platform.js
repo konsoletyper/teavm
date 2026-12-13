@@ -63,3 +63,10 @@ function startThread(runnable) {
         }
     }, 0);
 }
+
+function getThreadObject() {
+    return $rt_getThreadObject();
+}
+function setThreadObject(threadObject) {
+    $rt_setThreadObject(threadObject);
+}

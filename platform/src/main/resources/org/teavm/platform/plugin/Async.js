@@ -16,7 +16,6 @@
 
 function asyncMethod() {
     let thread = $rt_requireNativeThread();
-    let javaThread = $rt_getThread();
     if (thread.isResuming()) {
         thread.status = 0;
         let result = thread.attribute;
@@ -29,12 +28,10 @@ function asyncMethod() {
     let callback = function() {};
     callback[teavm_javaVirtualMethod("complete(Ljava/lang/Object;)V")] = val => {
         thread.attribute = val;
-        $rt_setThread(javaThread);
         thread.resume();
     }
     callback[teavm_javaVirtualMethod("error(Ljava/lang/Throwable;)V")] = e => {
         thread.attribute = $rt_exception(e);
-        $rt_setThread(javaThread);
         thread.resume();
     }
     callback = teavm_javaMethod("org.teavm.platform.plugin.AsyncCallbackWrapper",

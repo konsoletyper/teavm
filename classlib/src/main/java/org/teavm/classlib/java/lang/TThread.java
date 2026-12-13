@@ -23,11 +23,10 @@ import org.teavm.runtime.EventQueue;
 import org.teavm.runtime.Fiber;
 
 public class TThread extends TObject implements TRunnable {
-    private static TThread mainThread = new TThread("main");
-    private static TThread currentThread = mainThread;
-    private static int nextId = 1;
+    private static TThread mainThread;
+    private static int nextId = 2;
     private static int activeCount = 1;
-    private static UncaughtExceptionHandler defaultUncaughtExceptionHandler = new TDefaultUncaughtExceptionHandler();
+    private static UncaughtExceptionHandler defaultUncaughtExceptionHandler;
     private UncaughtExceptionHandler uncaughtExceptionHandler;
     private long id;
     private int priority;
@@ -67,20 +66,33 @@ public class TThread extends TObject implements TRunnable {
             if (!daemon) {
                 Fiber.userThreadCount++;
             }
-            EventQueue.offer(() -> Fiber.start(this::runThread, daemon));
+            EventQueue.offer(() -> Fiber.start(() -> {
+                Fiber.current().threadObject = this;
+                runThread();
+            }, daemon));
         } else {
-            Platform.startThread(this::runThread);
+            Platform.startThread(() -> {
+                Platform.setThreadObject(this);
+                runThread();
+            });
         }
     }
 
     private void runThread() {
         try {
             activeCount++;
-            setCurrentThread(TThread.this);
             key = new Object();
+            timeSliceStart = System.currentTimeMillis();
             TThread.this.run();
         } catch (Throwable t) {
-            getUncaughtExceptionHandler().uncaughtException(this, t);
+            var handler = getUncaughtExceptionHandler();
+            if (handler != null) {
+                handler.uncaughtException(this, t);
+            } else if (PlatformDetector.isC()) {
+                t.printStackTrace();
+            } else {
+                throw t;
+            }
         } finally {
             synchronized (finishedLock) {
                 finishedLock.notifyAll();
@@ -88,18 +100,15 @@ public class TThread extends TObject implements TRunnable {
             alive = false;
             activeCount--;
             key = null;
-            setCurrentThread(mainThread);
         }
-    }
-
-    static void setCurrentThread(TThread thread) {
-        if (currentThread != thread) {
-            currentThread = thread;
-        }
-        currentThread.timeSliceStart = System.currentTimeMillis();
     }
 
     static TThread getMainThread() {
+        if (mainThread == null) {
+            mainThread = new TThread("main");
+            mainThread.id = 1;
+            mainThread.timeSliceStart = System.currentTimeMillis();
+        }
         return mainThread;
     }
 
@@ -111,7 +120,22 @@ public class TThread extends TObject implements TRunnable {
     }
 
     public static TThread currentThread() {
-        return currentThread;
+        var thread = currentThreadImpl();
+        if (thread == null) {
+            thread = getMainThread();
+        }
+        return thread;
+    }
+
+    private static TThread currentThreadImpl() {
+        Object thread;
+        if (PlatformDetector.isLowLevel() || PlatformDetector.isWebAssemblyGC()) {
+            var fiber = Fiber.current();
+            thread = fiber != null ? fiber.threadObject : null;
+        } else {
+            thread = Platform.getThreadObject();
+        }
+        return (TThread) thread;
     }
 
     public String getName() {
@@ -148,11 +172,11 @@ public class TThread extends TObject implements TRunnable {
     }
 
     public static void yield() {
-        TThread currentThread = currentThread();
+        var currentThread = currentThread();
         if (++currentThread.yieldCount < 30) {
             return;
         }
-        currentThread().yieldCount = 0;
+        currentThread.yieldCount = 0;
         if (currentThread.timeSliceStart + 100 < System.currentTimeMillis()) {
             switchContext(currentThread);
         }
@@ -161,9 +185,9 @@ public class TThread extends TObject implements TRunnable {
     @Async
     static native void switchContext(TThread thread);
 
-    private static void switchContext(final TThread thread, final AsyncCallback<Void> callback) {
+    private static void switchContext(TThread thread, AsyncCallback<Void> callback) {
         EventQueue.offer(() -> {
-            setCurrentThread(thread);
+            thread.timeSliceStart = System.currentTimeMillis();
             callback.complete(null);
         });
     }
@@ -179,7 +203,10 @@ public class TThread extends TObject implements TRunnable {
     }
 
     public static boolean interrupted() {
-        TThread thread = currentThread();
+        return interrupted(currentThread());
+    }
+
+    static boolean interrupted(TThread thread) {
         boolean result = thread.interruptedFlag;
         thread.interruptedFlag = false;
         return result;
@@ -205,17 +232,20 @@ public class TThread extends TObject implements TRunnable {
         return TObject.holdsLock(obj);
     }
 
-    @Async
-    public static native void sleep(long millis) throws TInterruptedException;
+    public static void sleep(long millis) throws TInterruptedException {
+        sleep(millis, currentThread());
+    }
 
-    private static void sleep(long millis, AsyncCallback<Void> callback) {
-        TThread current = currentThread();
-        SleepHandler handler = new SleepHandler(current, callback);
-        if (current.interruptedFlag) {
+    @Async
+    private static native void sleep(long millis, TThread thread) throws TInterruptedException;
+
+    private static void sleep(long millis, TThread thread, AsyncCallback<Void> callback) {
+        SleepHandler handler = new SleepHandler(thread, callback);
+        if (thread.interruptedFlag) {
             handler.interrupted();
         } else {
             handler.scheduleId = EventQueue.offer(handler, System.currentTimeMillis() + millis);
-            current.interruptHandler = handler;
+            thread.interruptHandler = handler;
         }
     }
 
@@ -242,7 +272,6 @@ public class TThread extends TObject implements TRunnable {
         public void run() {
             if (!isInterrupted) {
                 thread.interruptHandler = null;
-                setCurrentThread(thread);
                 callback.complete(null);
             }
         }

@@ -73,8 +73,6 @@ import org.teavm.classlib.ReflectionSupplier;
 import org.teavm.debugging.information.DebugInformationEmitter;
 import org.teavm.debugging.information.DummyDebugInformationEmitter;
 import org.teavm.debugging.information.SourceLocation;
-import org.teavm.dependency.AbstractDependencyListener;
-import org.teavm.dependency.DependencyAgent;
 import org.teavm.dependency.DependencyAnalyzer;
 import org.teavm.dependency.DependencyListener;
 import org.teavm.dependency.DependencyType;
@@ -307,17 +305,6 @@ public class JavaScriptTarget implements TeaVMTarget, TeaVMJavaScriptHost {
 
         dependencyAnalyzer.linkMethod(new MethodReference(Throwable.class, "getMessage", String.class)).use();
         dependencyAnalyzer.linkMethod(new MethodReference(Throwable.class, "getCause", Throwable.class)).use();
-
-        dependencyAnalyzer.addDependencyListener(new AbstractDependencyListener() {
-            @Override
-            public void methodReached(DependencyAgent agent, MethodDependency method) {
-                if (method.getReference().equals(CURRENT_THREAD)) {
-                    method.use();
-                    agent.linkMethod(new MethodReference(Thread.class, "setCurrentThread", Thread.class, void.class))
-                            .use();
-                }
-            }
-        });
 
         dependencyAnalyzer.addDependencyListener(new WeakReferenceDependencyListener());
         dependencyAnalyzer.addDependencyListener(new EventQueueDependencyListener());

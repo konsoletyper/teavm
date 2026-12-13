@@ -89,7 +89,7 @@ public class TArrayBlockingQueue<E> extends TAbstractQueue<E> implements TBlocki
     public void put(E e) throws InterruptedException {
         Objects.requireNonNull(e);
         while (isFull()) {
-            waitForChange(0);
+            waitForChange(0, TThread.currentThread());
         }
         addImpl(e);
     }
@@ -100,7 +100,7 @@ public class TArrayBlockingQueue<E> extends TAbstractQueue<E> implements TBlocki
         if (isFull()) {
             long timeLimit = System.currentTimeMillis() + unit.toMillis(timeout);
             while (isFull()) {
-                if (!waitForChange(timeLimit)) {
+                if (!waitForChange(timeLimit, TThread.currentThread())) {
                     return false;
                 }
             }
@@ -120,7 +120,7 @@ public class TArrayBlockingQueue<E> extends TAbstractQueue<E> implements TBlocki
     @Override
     public E take() throws InterruptedException {
         while (isEmpty()) {
-            waitForChange(0);
+            waitForChange(0, TThread.currentThread());
         }
         return removeImpl();
     }
@@ -130,7 +130,7 @@ public class TArrayBlockingQueue<E> extends TAbstractQueue<E> implements TBlocki
         if (isEmpty()) {
             long timeLimit = System.currentTimeMillis() + unit.toMillis(timeout);
             while (isEmpty()) {
-                if (!waitForChange(timeLimit)) {
+                if (!waitForChange(timeLimit, TThread.currentThread())) {
                     return null;
                 }
             }
@@ -420,14 +420,14 @@ public class TArrayBlockingQueue<E> extends TAbstractQueue<E> implements TBlocki
     }
 
     @Async
-    private native Boolean waitForChange(long timeLimit) throws InterruptedException;
+    private native Boolean waitForChange(long timeLimit, TThread thread) throws InterruptedException;
 
-    private void waitForChange(long timeLimit, AsyncCallback<Boolean> callback) {
+    private void waitForChange(long timeLimit, TThread thread, AsyncCallback<Boolean> callback) {
         if (waitHandlers == null) {
             waitHandlers = new ArrayDeque<>();
         }
 
-        WaitHandler handler = new WaitHandler(callback);
+        WaitHandler handler = new WaitHandler(callback, thread);
         waitHandlers.add(handler);
         if (timeLimit > 0) {
             handler.timerId = EventQueue.offer(handler, timeLimit);
@@ -435,16 +435,18 @@ public class TArrayBlockingQueue<E> extends TAbstractQueue<E> implements TBlocki
             handler.timerId = -1;
         }
 
-        TThread.currentThread().interruptHandler = handler;
+        thread.interruptHandler = handler;
     }
 
     static class WaitHandler implements TThreadInterruptHandler, EventQueue.Event {
         AsyncCallback<Boolean> callback;
+        TThread thread;
         boolean complete;
         int timerId;
 
-        WaitHandler(AsyncCallback<Boolean> callback) {
+        WaitHandler(AsyncCallback<Boolean> callback, TThread thread) {
             this.callback = callback;
+            this.thread = thread;
         }
 
         @Override
@@ -472,7 +474,7 @@ public class TArrayBlockingQueue<E> extends TAbstractQueue<E> implements TBlocki
                 EventQueue.kill(timerId);
                 timerId = -1;
             }
-            TThread.currentThread().interruptHandler = null;
+            thread.interruptHandler = null;
             return false;
         }
 

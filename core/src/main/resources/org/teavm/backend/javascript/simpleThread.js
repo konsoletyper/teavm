@@ -32,3 +32,10 @@ let $rt_suspending = () => false;
 let $rt_resuming = () => false;
 let $rt_nativeThread = () => null;
 let $rt_invalidPointer = () => {};
+let $rt_currentThread = null;
+let $rt_setThreadObject = threadObject => {
+    $rt_currentThread = threadObject;
+};
+let $rt_getThreadObject = () => {
+    return $rt_currentThread;
+};

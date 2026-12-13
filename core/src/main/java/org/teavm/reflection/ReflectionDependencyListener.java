@@ -75,6 +75,8 @@ import org.teavm.runtime.reflect.MethodInfo;
 
 public class ReflectionDependencyListener extends AbstractDependencyListener {
     private List<ReflectionSupplier> reflectionSuppliers;
+    private static final CallLocation CLASS_INIT_LOCATION = new CallLocation(
+            new MethodReference(ClassInfo.class, "initialize", void.class));
     private MethodReference fieldGet = new MethodReference(Field.class, "getWithoutCheck", Object.class, Object.class);
     private MethodReference fieldGetBoolean = new MethodReference(Field.class, "getBoolean", Object.class,
             boolean.class);
@@ -630,7 +632,7 @@ public class ReflectionDependencyListener extends AbstractDependencyListener {
                     method.getVariable(1).addConsumer(new InstanceGetConsumer(agent, field.getReference(),
                                 method, location, primitive));
                 }
-                linkClassIfNecessary(agent, field, location);
+                linkClassIfNecessary(agent, field);
             }
         });
     }
@@ -661,7 +663,7 @@ public class ReflectionDependencyListener extends AbstractDependencyListener {
                     method.getVariable(1).addConsumer(new InstanceSetConsumer(agent, field.getReference(),
                             method, location, primitive));
                 }
-                linkClassIfNecessary(agent, field, location);
+                linkClassIfNecessary(agent, field);
             }
         });
     }
@@ -776,7 +778,7 @@ public class ReflectionDependencyListener extends AbstractDependencyListener {
                             calledMethodDep.getVariable(0), infoLocation);
                     propagateGet(agent, calledMethod.getResultType(), calledMethodDep.getResult(),
                             method.getResult(), infoLocation);
-                    linkClassIfNecessary(agent, calledMethod, infoLocation);
+                    linkClassIfNecessary(agent, calledMethod);
                     calledMethods.add(calledMethod.getReference());
                 } else {
                     var virtual = !calledMethod.hasModifier(ElementModifier.FINAL)
@@ -993,9 +995,9 @@ public class ReflectionDependencyListener extends AbstractDependencyListener {
         }
     }
 
-    private void linkClassIfNecessary(DependencyAgent agent, MemberReader member, CallLocation location) {
+    private void linkClassIfNecessary(DependencyAgent agent, MemberReader member) {
         if (member.hasModifier(ElementModifier.STATIC)) {
-            agent.linkClass(member.getOwnerName()).initClass(location);
+            agent.linkClass(member.getOwnerName()).initClass(CLASS_INIT_LOCATION);
         }
     }
 

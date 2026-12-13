@@ -160,8 +160,6 @@ public class WasmGCDependencies {
                 .propagate(1, Fiber.class)
                 .use();
         analyzer.linkMethod(new MethodReference(Fiber.class, "current", Fiber.class)).use();
-        analyzer.linkMethod(new MethodReference(Thread.class, "setCurrentThread", Thread.class,
-                void.class)).use();
 
         var offerMethod = analyzer.linkMethod(new MethodReference(EventQueue.class, "offer", EventQueue.Event.class,
                 long.class, int.class));
