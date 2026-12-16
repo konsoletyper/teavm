@@ -19,10 +19,10 @@ import java.util.function.Predicate;
 
 public class TSkippingStreamImpl<T> extends TSimpleStreamImpl<T> {
     private TSimpleStreamImpl<T> sourceStream;
-    private int skip;
-    private int remaining;
+    private final long skip;
+    private long remaining;
 
-    public TSkippingStreamImpl(TSimpleStreamImpl<T> sourceStream, int skip) {
+    public TSkippingStreamImpl(TSimpleStreamImpl<T> sourceStream, long skip) {
         this.sourceStream = sourceStream;
         this.skip = skip;
         remaining = skip;
@@ -41,7 +41,7 @@ public class TSkippingStreamImpl<T> extends TSimpleStreamImpl<T> {
     @Override
     protected int estimateSize() {
         int sourceSize = sourceStream.estimateSize();
-        return sourceSize >= 0 ? Math.max(0, sourceSize - skip) : -1;
+        return sourceSize >= 0 ? (int) Math.max(0L, sourceSize - skip) : -1;
     }
 
     @Override

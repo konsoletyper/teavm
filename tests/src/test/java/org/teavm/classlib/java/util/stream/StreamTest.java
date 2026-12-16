@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.teavm.classlib.java.util.stream.Helper.appendNumbersTo;
@@ -166,6 +167,29 @@ public class StreamTest {
             testIntegerStream(() -> Stream.concat(Stream.empty(), Stream.iterate(1, n -> n + 1).limit(5))
                     .skip(index), expected);
         }
+    }
+
+    @Test
+    public void skipAcceptsLongDistances() {
+        assertEquals(0, Stream.of(1, 2, 3).skip((long) Integer.MAX_VALUE + 1).count());
+        assertArrayEquals(new Integer[0], Stream.of(1, 2, 3).skip(Long.MAX_VALUE).toArray(Integer[]::new));
+    }
+
+    @Test
+    public void skipAcceptsLongDistanceOnUnknownSizeStream() {
+        assertFalse(Stream.iterate(1, n -> n <= 3, n -> n + 1)
+                .skip(1).skip(1L << 32).findFirst().isPresent());
+    }
+
+    @Test
+    public void skipKeepsUnknownSizeForArrayConversion() {
+        assertArrayEquals(new Integer[] { 2, 3 },
+                Stream.iterate(1, n -> n <= 3, n -> n + 1).skip(1).toArray(Integer[]::new));
+    }
+
+    @Test
+    public void skipRejectsNegativeDistance() {
+        assertThrows(IllegalArgumentException.class, () -> Stream.of(1, 2, 3).skip(Long.MIN_VALUE));
     }
 
     @Test

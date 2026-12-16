@@ -123,7 +123,10 @@ public abstract class TSimpleStreamImpl<T> implements TStream<T> {
 
     @Override
     public TStream<T> skip(long n) {
-        return new TSkippingStreamImpl<>(this, (int) n);
+        if (n < 0) {
+            throw new IllegalArgumentException();
+        }
+        return new TSkippingStreamImpl<>(this, n);
     }
 
     @Override
