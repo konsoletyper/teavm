@@ -256,7 +256,9 @@ public abstract class TAbstractList<E> extends TAbstractCollection<E> implements
             TAbstractList.this.set(j, e);
         }
         @Override public void add(E e) {
-            TAbstractList.this.add(i++, e);
+            TAbstractList.this.add(i, e);
+            ++i;
+            ++sz;
             lastModCount = modCount;
             j = -1;
         }

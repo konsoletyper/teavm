@@ -110,6 +110,41 @@ public class ArrayListTest {
     }
 
     @Test
+    public void listIteratorContinuesAfterAdd() {
+        var list = new ArrayList<>(List.of("a", "c"));
+        var iterator = list.listIterator();
+
+        assertEquals("a", iterator.next());
+        iterator.add("b");
+
+        assertEquals(1, iterator.previousIndex());
+        assertEquals(2, iterator.nextIndex());
+        assertThrows(IllegalStateException.class, iterator::remove);
+        assertThrows(IllegalStateException.class, () -> iterator.set("x"));
+        assertTrue(iterator.hasNext());
+        assertEquals("c", iterator.next());
+        assertFalse(iterator.hasNext());
+        assertThrows(NoSuchElementException.class, iterator::next);
+
+        iterator.remove();
+        assertFalse(iterator.hasNext());
+        assertEquals("b", iterator.previous());
+        assertEquals(List.of("a", "b"), list);
+    }
+
+    @Test
+    public void listIteratorKeepsPositionWhenAddFails() {
+        var iterator = Arrays.asList("a").listIterator();
+
+        assertThrows(UnsupportedOperationException.class, () -> iterator.add("b"));
+
+        assertEquals(-1, iterator.previousIndex());
+        assertEquals(0, iterator.nextIndex());
+        assertTrue(iterator.hasNext());
+        assertEquals("a", iterator.next());
+    }
+
+    @Test
     public void manyElementsRemoved() {
         List<Integer> list = fillFromZeroToNine();
         list.subList(2, 4).clear();
