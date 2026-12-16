@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -228,6 +229,31 @@ public class ArraysTest {
         // Slices
         assertTrue(Arrays.equals(array, 0, 1, shorter, 0, 1));
         assertTrue(Arrays.equals(array, 0, 1, different, 1, 2));
+    }
+
+    @Test
+    public void objectsDeepEqualsLongArrays() {
+        long[] array = { Long.MIN_VALUE, 1L << 40 };
+        long[] equal = { Long.MIN_VALUE, 1L << 40 };
+        long[] different = { Long.MIN_VALUE, 0L };
+        long[] longs = { 1 };
+        int[] ints = { 1 };
+        assertTrue(Objects.deepEquals(array, equal));
+        assertFalse(Objects.deepEquals(array, different));
+        assertFalse(Objects.deepEquals(array, new long[] { Long.MIN_VALUE }));
+        assertFalse(Objects.deepEquals(longs, ints));
+        assertFalse(Objects.deepEquals(ints, longs));
+    }
+
+    @Test
+    public void deepEqualsWithNestedLongArrays() {
+        Object[] array = { "value", new long[] { Long.MAX_VALUE } };
+        Object[] equal = { "value", new long[] { Long.MAX_VALUE } };
+        Object[] different = { "value", new long[] { -1 } };
+        assertTrue(Objects.deepEquals(array, equal));
+        assertTrue(Arrays.deepEquals(array, equal));
+        assertFalse(Objects.deepEquals(array, different));
+        assertFalse(Arrays.deepEquals(array, different));
     }
 
     @Test

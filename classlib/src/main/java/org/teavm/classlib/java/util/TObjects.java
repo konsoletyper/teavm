@@ -104,6 +104,10 @@ public final class TObjects extends TObject {
             return b instanceof int[] && TArrays.equals((int[]) a, (int[]) b);
         } else if (b instanceof int[]) {
             return false;
+        } else if (a instanceof long[]) {
+            return b instanceof long[] && TArrays.equals((long[]) a, (long[]) b);
+        } else if (b instanceof long[]) {
+            return false;
         } else if (a instanceof char[]) {
             return b instanceof char[] && TArrays.equals((char[]) a, (char[]) b);
         } else if (b instanceof char[]) {
