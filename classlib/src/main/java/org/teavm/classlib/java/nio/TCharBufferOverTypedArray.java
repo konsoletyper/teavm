@@ -90,7 +90,8 @@ class TCharBufferOverTypedArray extends TCharBufferImpl implements TArrayBufferV
 
     @Override
     void putImpl(int index, char[] src, int offset, int length) {
-        var slice = new Uint16Array(Uint16Array.fromJavaArray(src).getBuffer(), offset * 2, length);
+        var source = Uint16Array.fromJavaArray(src);
+        var slice = new Uint16Array(source.getBuffer(), source.getByteOffset() + offset * 2, length);
         data.set(slice, index);
     }
 

@@ -80,9 +80,7 @@ class TByteBufferJsImpl extends TByteBuffer implements TArrayBufferViewProvider 
             var slice = new Int8Array(srcImpl.data.getBuffer(), srcImpl.data.getByteOffset() + offset, length);
             data.set(slice, index);
         } else if (src.hasArray()) {
-            var slice = new Int8Array(Int8Array.fromJavaArray(src.array()).getBuffer(), src.arrayOffset() + offset,
-                    length);
-            data.set(slice, index);
+            putImpl(src.array(), src.arrayOffset() + offset, index, length);
         } else {
             for (var i = 0; i < length; i++) {
                 put(index + i, src.get(offset + i));
@@ -92,7 +90,8 @@ class TByteBufferJsImpl extends TByteBuffer implements TArrayBufferViewProvider 
 
     @Override
     void putImpl(byte[] src, int srcOffset, int destOffset, int length) {
-        var slice = new Int8Array(Int8Array.fromJavaArray(src).getBuffer(), srcOffset, length);
+        var source = Int8Array.fromJavaArray(src);
+        var slice = new Int8Array(source.getBuffer(), source.getByteOffset() + srcOffset, length);
         data.set(slice, destOffset);
     }
 

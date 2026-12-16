@@ -90,7 +90,8 @@ class TDoubleBufferOverTypedArray extends TDoubleBufferImpl implements TArrayBuf
 
     @Override
     void putImpl(int index, double[] src, int offset, int length) {
-        var slice = new Float64Array(Float64Array.fromJavaArray(src).getBuffer(), offset * 8, length);
+        var source = Float64Array.fromJavaArray(src);
+        var slice = new Float64Array(source.getBuffer(), source.getByteOffset() + offset * 8, length);
         data.set(slice, index);
     }
 
