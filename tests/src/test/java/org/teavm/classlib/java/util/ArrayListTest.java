@@ -47,6 +47,13 @@ public class ArrayListTest {
     }
 
     @Test
+    public void emptyIteratorNextThrowsNoSuchElementException() {
+        Iterator<Integer> iterator = new ArrayList<Integer>().iterator();
+        assertFalse(iterator.hasNext());
+        assertThrows(NoSuchElementException.class, iterator::next);
+    }
+
+    @Test
     public void capacityIncreased() {
         List<Integer> list = new ArrayList<>();
         for (int i = 0; i < 150; ++i) {
