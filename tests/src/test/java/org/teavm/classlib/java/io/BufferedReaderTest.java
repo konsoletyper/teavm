@@ -18,11 +18,14 @@ package org.teavm.classlib.java.io;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
+import java.io.StringWriter;
+import java.io.Writer;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.teavm.junit.TeaVMTest;
@@ -156,6 +159,89 @@ public class BufferedReaderTest {
         var chars = new char[10];
         br.read(chars);
         assertEquals("starttestt", new String(chars));
+    }
+
+    @Test
+    public void transfersRemainingCharacters() throws IOException {
+        String text = "a\r\nb\rc\n\u03bb\uD83D\uDE00".repeat(1024);
+        var reader = new BufferedReader(new StringReader("!" + text), 64);
+        var writer = new StringWriter() {
+            @Override
+            public void close() {
+                throw new AssertionError("transferTo closed the writer");
+            }
+        };
+
+        assertEquals('!', reader.read());
+        assertEquals((long) text.length(), reader.transferTo(writer));
+        assertEquals(text, writer.toString());
+        assertEquals(-1, reader.read());
+        assertEquals(0L, reader.transferTo(writer));
+        assertEquals(text, writer.toString());
+    }
+
+    @Test
+    public void transfersEmptyReader() throws IOException {
+        Reader reader = new BufferedReader(new StringReader(""));
+        var writer = new StringWriter();
+
+        assertEquals(0L, reader.transferTo(writer));
+        assertEquals("", writer.toString());
+        assertEquals(-1, reader.read());
+    }
+
+    @Test
+    public void transferToRejectsNullWriterBeforeReading() {
+        var inner = new TestReader();
+        Reader reader = new BufferedReader(inner);
+
+        assertThrows(NullPointerException.class, () -> reader.transferTo(null));
+        assertEquals(0, inner.reads);
+    }
+
+    @Test
+    public void transferToPropagatesWriteFailure() {
+        var failure = new IOException("write failed");
+        var inner = new StringReader("data") {
+            @Override
+            public void close() {
+                throw new AssertionError("transferTo closed the reader");
+            }
+        };
+        Reader reader = new BufferedReader(inner);
+        var writer = new Writer() {
+            @Override
+            public void write(char[] buffer, int offset, int length) throws IOException {
+                throw failure;
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+                throw new AssertionError("transferTo closed the writer");
+            }
+        };
+
+        assertSame(failure, assertThrows(IOException.class, () -> reader.transferTo(writer)));
+    }
+
+    @Test
+    public void transferToPropagatesReadFailure() {
+        var failure = new IOException("read failed");
+        var inner = new StringReader("data") {
+            @Override
+            public int read(char[] buffer, int offset, int length) throws IOException {
+                throw failure;
+            }
+        };
+        var reader = new BufferedReader(inner);
+        var writer = new StringWriter();
+
+        assertSame(failure, assertThrows(IOException.class, () -> reader.transferTo(writer)));
+        assertEquals("", writer.toString());
     }
 
     private static class TestReader extends Reader {

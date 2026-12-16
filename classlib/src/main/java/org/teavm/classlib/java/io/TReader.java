@@ -16,6 +16,7 @@
 package org.teavm.classlib.java.io;
 
 import java.io.IOException;
+import java.util.Objects;
 import org.teavm.classlib.java.lang.TMath;
 import org.teavm.classlib.java.lang.TObject;
 import org.teavm.classlib.java.lang.TReadable;
@@ -66,6 +67,22 @@ public abstract class TReader implements TCloseable, TReadable {
             }
         }
         return bytesRead;
+    }
+
+    public long transferTo(TWriter out) throws IOException {
+        Objects.requireNonNull(out);
+        char[] buffer = new char[1024];
+        long transferred = 0;
+        while (true) {
+            int count = read(buffer, 0, buffer.length);
+            if (count < 0) {
+                return transferred;
+            }
+            if (count > 0) {
+                out.write(buffer, 0, count);
+                transferred += TMath.min(count, Long.MAX_VALUE - transferred);
+            }
+        }
     }
 
     public long skip(long n) throws IOException {
