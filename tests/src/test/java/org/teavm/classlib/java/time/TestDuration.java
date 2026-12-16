@@ -1921,6 +1921,51 @@ public class TestDuration extends AbstractTest {
     }
 
     //-----------------------------------------------------------------------
+    // toHoursPart() and toMinutesPart()
+    //-----------------------------------------------------------------------
+    @Test
+    public void test_toHoursPart() {
+        assertEquals(0, Duration.ZERO.toHoursPart());
+        assertEquals(0, Duration.ofSeconds(3_599).toHoursPart());
+        assertEquals(1, Duration.ofSeconds(3_600).toHoursPart());
+        assertEquals(0, Duration.ofSeconds(-3_599).toHoursPart());
+        assertEquals(-1, Duration.ofSeconds(-3_600).toHoursPart());
+        assertEquals(-1, Duration.ofSeconds(-3_600, 1).toHoursPart());
+        assertEquals(23, Duration.ofSeconds(86_399).toHoursPart());
+        assertEquals(0, Duration.ofSeconds(86_400).toHoursPart());
+        assertEquals(-23, Duration.ofSeconds(-86_399).toHoursPart());
+        assertEquals(0, Duration.ofSeconds(-86_400).toHoursPart());
+    }
+
+    @Test
+    public void test_toMinutesPart() {
+        assertEquals(0, Duration.ZERO.toMinutesPart());
+        assertEquals(0, Duration.ofSeconds(59).toMinutesPart());
+        assertEquals(1, Duration.ofSeconds(60).toMinutesPart());
+        assertEquals(0, Duration.ofSeconds(-59).toMinutesPart());
+        assertEquals(-1, Duration.ofSeconds(-60).toMinutesPart());
+        assertEquals(-1, Duration.ofSeconds(-60, 1).toMinutesPart());
+        assertEquals(59, Duration.ofSeconds(3_599).toMinutesPart());
+        assertEquals(0, Duration.ofSeconds(3_600).toMinutesPart());
+        assertEquals(-59, Duration.ofSeconds(-3_599).toMinutesPart());
+        assertEquals(0, Duration.ofSeconds(-3_600).toMinutesPart());
+    }
+
+    @Test
+    public void test_toParts_longRange() {
+        assertParts(Long.MAX_VALUE, 15, 30);
+        assertParts(Long.MIN_VALUE, -15, -30);
+        assertParts(15_461_882_276_461L, 19, 1);
+        assertParts(-15_461_882_276_461L, -19, -1);
+    }
+
+    private static void assertParts(long seconds, int hours, int minutes) {
+        Duration duration = Duration.ofSeconds(seconds);
+        assertEquals(hours, duration.toHoursPart());
+        assertEquals(minutes, duration.toMinutesPart());
+    }
+
+    //-----------------------------------------------------------------------
     // toMillis()
     //-----------------------------------------------------------------------
     @Test

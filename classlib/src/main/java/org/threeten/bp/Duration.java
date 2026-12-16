@@ -46,6 +46,8 @@
  */
 package org.threeten.bp;
 
+import static org.threeten.bp.LocalTime.HOURS_PER_DAY;
+import static org.threeten.bp.LocalTime.MINUTES_PER_HOUR;
 import static org.threeten.bp.LocalTime.SECONDS_PER_DAY;
 import static org.threeten.bp.LocalTime.SECONDS_PER_HOUR;
 import static org.threeten.bp.LocalTime.SECONDS_PER_MINUTE;
@@ -1194,6 +1196,24 @@ public final class Duration
      */
     public long toMinutes() {
         return seconds / SECONDS_PER_MINUTE;
+    }
+
+    /**
+     * Gets the signed hour remainder within a 24-hour day.
+     *
+     * @return the hour remainder, which may be negative
+     */
+    public int toHoursPart() {
+        return (int) (toHours() % HOURS_PER_DAY);
+    }
+
+    /**
+     * Gets the signed minute remainder within an hour.
+     *
+     * @return the minute remainder, which may be negative
+     */
+    public int toMinutesPart() {
+        return (int) (toMinutes() % MINUTES_PER_HOUR);
     }
 
     /**
