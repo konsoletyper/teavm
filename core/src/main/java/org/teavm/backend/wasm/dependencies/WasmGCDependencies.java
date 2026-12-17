@@ -29,13 +29,22 @@ import org.teavm.model.MethodReference;
 import org.teavm.model.ValueType;
 import org.teavm.runtime.EventQueue;
 import org.teavm.runtime.Fiber;
+import org.teavm.runtime.WasmFiber;
 import org.teavm.runtime.heap.Heap;
 
 public class WasmGCDependencies {
+    public static final MethodReference FIBER_CALL = new MethodReference(WasmFiber.class.getName(), "jspiCall",
+            ValueType.object(WasmFiber.class.getName() + "$AsyncCallWrapper"), ValueType.VOID);
+
     private DependencyAnalyzer analyzer;
+    private boolean runtimeFiber;
 
     public WasmGCDependencies(DependencyAnalyzer analyzer) {
         this.analyzer = analyzer;
+    }
+
+    public void setRuntimeFiber(boolean runtimeFiber) {
+        this.runtimeFiber = runtimeFiber;
     }
 
     public void contribute() {
@@ -153,14 +162,23 @@ public class WasmGCDependencies {
     }
 
     private void contributeFiber() {
-        analyzer.linkMethod(new MethodReference(Fiber.class, "isPresentAndResuming", Fiber.class, boolean.class))
-                .propagate(1, Fiber.class)
-                .use();
-        analyzer.linkMethod(new MethodReference(Fiber.class, "isPresentAndSuspending", Fiber.class, boolean.class))
-                .propagate(1, Fiber.class)
-                .use();
-        analyzer.linkMethod(new MethodReference(Fiber.class, "current", Fiber.class)).use();
+        contributeEventQueue();
+        if (runtimeFiber) {
+            contributeRuntimeFiber();
+        } else {
+            contributeCoroutines();
+        }
+    }
 
+    private void contributeRuntimeFiber() {
+        var fiberCall = analyzer.linkMethod(FIBER_CALL);
+        fiberCall.propagate(1, analyzer.getType(FIBER_CALL.parameterType(0)));
+        fiberCall.use();
+        analyzer.linkMethod(new MethodReference(Object.class, "monitorEnter", Object.class, void.class)).use();
+        analyzer.linkMethod(new MethodReference(Object.class, "monitorExit", Object.class, void.class)).use();
+    }
+
+    private void contributeEventQueue() {
         var offerMethod = analyzer.linkMethod(new MethodReference(EventQueue.class, "offer", EventQueue.Event.class,
                 long.class, int.class));
         var runEventMethod = analyzer.linkMethod(new MethodReference(EventQueue.class, "run", EventQueue.Event.class,
@@ -170,6 +188,16 @@ public class WasmGCDependencies {
             runEventMethod.getVariable(1).propagate(type);
             runEventMethod.use();
         });
+    }
+
+    private void contributeCoroutines() {
+        analyzer.linkMethod(new MethodReference(Fiber.class, "isPresentAndResuming", Fiber.class, boolean.class))
+                .propagate(1, Fiber.class)
+                .use();
+        analyzer.linkMethod(new MethodReference(Fiber.class, "isPresentAndSuspending", Fiber.class, boolean.class))
+                .propagate(1, Fiber.class)
+                .use();
+        analyzer.linkMethod(new MethodReference(Fiber.class, "current", Fiber.class)).use();
 
         var fiberClass = analyzer.getClassSource().get(Fiber.class.getName());
         for (MethodReader method : fiberClass.getMethods()) {

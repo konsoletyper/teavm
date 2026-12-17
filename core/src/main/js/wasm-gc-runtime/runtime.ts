@@ -550,16 +550,79 @@ function coreImports(imports: Record<string, unknown>, context: Context): void {
             if (context.onExit !== null) {
                 context.onExit(code);
             }
+        },
+        suspend: createSuspendImport(context),
+        resume(instance: object) {
+            const resolve = suspendedCalls.get(instance);
+            if (resolve !== void 0) {
+                suspendedCalls.delete(instance);
+                resolve();
+            }
         }
     };
 }
 
+// Suspended calls of runtime fibers (JS Promise integration), keyed by Java object that describes the call
+const suspendedCalls = new WeakMap<object, () => void>();
+
+export function hasJspi(): boolean {
+    const wasm = WebAssembly as any;
+    return typeof wasm.Suspending === "function" && typeof wasm.promising === "function";
+}
+
+const jspiMissingMessage = "Module was compiled with runtime fibers enabled, which requires JS Promise "
+    + "integration (JSPI) support, but the environment does not support it. "
+    + "Either use an environment with JSPI support, or disable runtime fibers in TeaVM compiler options";
+
+function checkJspiSupport(module: WebAssembly.Module): void {
+    if (hasJspi()) {
+        return;
+    }
+    const requiresJspi = WebAssembly.Module.exports(module).some(e => e.name === "teavm.fiber.call");
+    if (requiresJspi) {
+        throw new Error(jspiMissingMessage);
+    }
+}
+
+function createSuspendImport(context: Context): unknown {
+    const suspend = (instance: object): Promise<void> => {
+        return new Promise<void>(resolve => {
+            suspendedCalls.set(instance, resolve);
+            (context.exports["teavm.fiber.call"] as Function)(instance);
+        });
+    };
+    if (!hasJspi()) {
+        return () => {
+            throw new Error(jspiMissingMessage);
+        };
+    }
+    return new (WebAssembly as any).Suspending(suspend);
+}
+
 function asyncImports(imports: Record<string, unknown>, context: Context): void {
+    const promisingFunctions = new WeakMap<Function, Function>();
     imports.teavmAsync = {
         offer(instance: unknown, fn: (instance: unknown) => void, time: number) {
             const dt = Math.max(0, time - Date.now());
             return setTimeout(() => {
                 if (context.killedWithCode !== null) {
+                    return;
+                }
+                if (typeof context.exports["teavm.fiber.call"] === "function" && hasJspi()) {
+                    // Runtime fibers: run event on a separate stack which can be suspended
+                    let promisingFn = promisingFunctions.get(fn);
+                    if (promisingFn === void 0) {
+                        promisingFn = (WebAssembly as any).promising(fn) as Function;
+                        promisingFunctions.set(fn, promisingFn);
+                    }
+                    (promisingFn(instance) as Promise<unknown>).catch(e => {
+                        // System.exit was called by this fiber: there's no JS caller to report to, so just stop
+                        if (context.killedWithCode === null) {
+                            setTimeout(() => {
+                                throw e;
+                            });
+                        }
+                    });
                     return;
                 }
                 try {
@@ -1098,6 +1161,7 @@ export async function load(src: string | BufferSource, options?: LoadOptions): P
         fetchExternalDebugInfo(src, debugInfoLocation, deobfuscatorOptions, isNodeJs),
         loadEmscriptenModules(emscriptenModulePaths, isNodeJs)
     ]);
+    checkJspiSupport(module);
 
     const importObj: WebAssembly.Imports = {};
     const userExports: Record<string, unknown> = {};

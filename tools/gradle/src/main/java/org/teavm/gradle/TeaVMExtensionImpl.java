@@ -119,6 +119,9 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
         wasmGC.getSharedBuffer().convention(property("wasm-gc.sharedBuffer")
                 .map(Boolean::parseBoolean)
                 .orElse(false));
+        wasmGC.getRuntimeFiber().convention(property("wasm-gc.runtimeFiber")
+                .map(Boolean::parseBoolean)
+                .orElse(false));
 
         wasmGC.getEmscripten().getEnabled().convention(false);
         wasmGC.getEmscripten().getCompilerArgs().convention(property("wasm-gc.emscripten.compilerArgs")

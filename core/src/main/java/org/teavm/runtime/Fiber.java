@@ -196,24 +196,36 @@ public final class Fiber {
 
     @Unmanaged
     public static Object currentThread() {
-        if (PlatformDetector.isRuntimeFiber() && PlatformDetector.isC()) {
-            return CFiber.currentThread();
+        if (PlatformDetector.isRuntimeFiber()) {
+            if (PlatformDetector.isC()) {
+                return CFiber.currentThread();
+            } else if (PlatformDetector.isWebAssemblyGC()) {
+                return WasmFiber.currentThread();
+            }
         }
         return current != null ? current.threadObject : null;
     }
 
     @Unmanaged
     public static Object currentObj() {
-        if (PlatformDetector.isRuntimeFiber() && PlatformDetector.isC()) {
-            return CFiber.currentObj();
+        if (PlatformDetector.isRuntimeFiber()) {
+            if (PlatformDetector.isC()) {
+                return CFiber.currentObj();
+            } else if (PlatformDetector.isWebAssemblyGC()) {
+                return WasmFiber.currentObj();
+            }
         }
         return Thread.currentThread();
     }
 
     @Unmanaged
     public static void pinThread(Object thread) {
-        if (PlatformDetector.isRuntimeFiber() && PlatformDetector.isC()) {
-            CFiber.pinThread(thread);
+        if (PlatformDetector.isRuntimeFiber()) {
+            if (PlatformDetector.isC()) {
+                CFiber.pinThread(thread);
+            } else if (PlatformDetector.isWebAssemblyGC()) {
+                WasmFiber.pinThread(thread);
+            }
         } else {
             current.threadObject = thread;
         }
@@ -221,8 +233,12 @@ public final class Fiber {
 
     @Unmanaged
     public static void increaseUserFiberCount() {
-        if (PlatformDetector.isRuntimeFiber() && PlatformDetector.isC()) {
-            CFiber.increaseUserFiberCount();
+        if (PlatformDetector.isRuntimeFiber()) {
+            if (PlatformDetector.isC()) {
+                CFiber.increaseUserFiberCount();
+            } else if (PlatformDetector.isWebAssemblyGC()) {
+                WasmFiber.increaseUserFiberCount();
+            }
         } else {
             userThreadCount++;
         }
@@ -289,8 +305,12 @@ public final class Fiber {
     }
 
     public static Object suspend(AsyncCall call) throws Throwable {
-        if (PlatformDetector.isRuntimeFiber() && PlatformDetector.isC()) {
-            return CFiber.suspend(call);
+        if (PlatformDetector.isRuntimeFiber()) {
+            if (PlatformDetector.isC()) {
+                return CFiber.suspend(call);
+            } else if (PlatformDetector.isWebAssemblyGC()) {
+                return WasmFiber.suspend(call);
+            }
         }
         Fiber fiber = current();
         if (fiber == null) {
@@ -392,8 +412,12 @@ public final class Fiber {
     }
 
     public static void start(FiberRunner runner, boolean daemon) {
-        if (PlatformDetector.isRuntimeFiber() && PlatformDetector.isC()) {
-            CFiber.startFiber(runner, daemon);
+        if (PlatformDetector.isRuntimeFiber()) {
+            if (PlatformDetector.isC()) {
+                CFiber.startFiber(runner, daemon);
+            } else if (PlatformDetector.isWebAssemblyGC()) {
+                WasmFiber.startFiber(runner, daemon);
+            }
         } else {
             new Fiber(runner, daemon).start();
         }

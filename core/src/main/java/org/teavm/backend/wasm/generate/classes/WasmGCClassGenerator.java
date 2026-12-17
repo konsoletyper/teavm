@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.teavm.backend.wasm.BaseWasmFunctionRepository;
 import org.teavm.backend.wasm.WasmFunctionTypes;
@@ -106,7 +107,8 @@ public class WasmGCClassGenerator implements WasmGCClassInfoProvider, WasmGCInit
     private List<Consumer<WasmFunction>> staticFieldInitializers = new ArrayList<>();
     private ClassInitializerInfo classInitializerInfo;
     private ObjectByteHashMap<String> heapStructures = new ObjectByteHashMap<>();
-    private Set<MethodReference> asyncSplitMethods;
+    private Set<MethodReference> asyncSplitMethods = Set.of();
+    private Function<String, WasmFunction> classInitEntryProvider;
 
     public final WasmGCStringPool strings;
     public final WasmGCStandardClasses standardClasses;
@@ -174,6 +176,14 @@ public class WasmGCClassGenerator implements WasmGCClassInfoProvider, WasmGCInit
 
     public void setCompactMode(boolean compactMode) {
         this.compactMode = compactMode;
+    }
+
+    /**
+     * Sets provider of functions that initializer pointers reference initially, instead of class initializers
+     * themselves. Provider returns {@code null} for classes that should reference initializer directly.
+     */
+    public void setClassInitEntryProvider(Function<String, WasmFunction> classInitEntryProvider) {
+        this.classInitEntryProvider = classInitEntryProvider;
     }
 
     public void setAsyncSplitMethods(Set<MethodReference> asyncSplitMethods) {
@@ -628,7 +638,10 @@ public class WasmGCClassGenerator implements WasmGCClassInfoProvider, WasmGCInit
                 }
             }
             if (!classInfo.isHeapStructure() && classInfo.initializerPointer != null) {
-                var initFunction = functionProvider.forStaticMethod(new MethodReference(name, CLINIT_METHOD_DESC));
+                var initFunction = classInitEntryProvider != null ? classInitEntryProvider.apply(name) : null;
+                if (initFunction == null) {
+                    initFunction = functionProvider.forStaticMethod(new MethodReference(name, CLINIT_METHOD_DESC));
+                }
                 initFunction.setReferenced(true);
                 classInfo.initializerPointer.getInitialValue().clear();
                 classInfo.initializerPointer.getInitialValue().add(new WasmFunctionReference(initFunction));

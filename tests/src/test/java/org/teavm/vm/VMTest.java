@@ -15,6 +15,7 @@
  */
 package org.teavm.vm;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -389,6 +390,38 @@ public class VMTest {
 
     @Test
     @AsyncEnabled
+    public void concurrentClinitRunsOnce() throws InterruptedException {
+        if (!supportsConcurrentClinit()) {
+            return;
+        }
+        var results = new String[2];
+        var threads = new Thread[results.length];
+        for (var i = 0; i < threads.length; ++i) {
+            var index = i;
+            threads[i] = new Thread(() -> results[index] = ConcurrentClinitClass.state);
+        }
+        for (var thread : threads) {
+            thread.start();
+        }
+        for (var thread : threads) {
+            thread.join();
+        }
+        assertEquals(1, ConcurrentClinitClass.initCount);
+        assertArrayEquals(new String[] { "ok", "ok" }, results);
+    }
+
+    private static boolean supportsConcurrentClinit() {
+        return !PlatformDetector.isTeaVM() || PlatformDetector.isRuntimeFiber();
+    }
+
+    @Test
+    @AsyncEnabled
+    public void clinitReentersOwnClassThroughAnotherClass() {
+        assertEquals("ok:1", ReentrantClinitClass.state);
+    }
+
+    @Test
+    @AsyncEnabled
     public void asyncWait() {
         AsyncClinitClass acl = new AsyncClinitClass();
         acl.doWait();
@@ -560,6 +593,41 @@ public class VMTest {
 
     private static class ReadingStateInClinit {
         public static final int state = initCount;
+    }
+
+    private static class ConcurrentClinitClass {
+        static int initCount;
+        static String state = "";
+
+        static {
+            initCount++;
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+            state = "ok";
+        }
+    }
+
+    private static class ReentrantClinitClass {
+        static int counter = 1;
+        static String state;
+
+        static {
+            try {
+                Thread.sleep(1);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+            state = "ok:" + ReentrantClinitHelper.readCounter();
+        }
+    }
+
+    private static class ReentrantClinitHelper {
+        static int readCounter() {
+            return ReentrantClinitClass.counter;
+        }
     }
 
     private static class AsyncClinitClass {

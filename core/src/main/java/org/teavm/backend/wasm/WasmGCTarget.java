@@ -97,6 +97,7 @@ import org.teavm.model.util.AsyncMethodFinder;
 import org.teavm.model.util.VariableCategoryProvider;
 import org.teavm.reflection.AnnotationGenerationHelper;
 import org.teavm.reflection.ReflectionDependencyListener;
+import org.teavm.runtime.WasmFiber;
 import org.teavm.runtime.heap.Heap;
 import org.teavm.vm.BuildTarget;
 import org.teavm.vm.TeaVMTarget;
@@ -121,6 +122,7 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
     private WasmDebugInfoLevel debugLevel = WasmDebugInfoLevel.FULL;
     private int bufferHeapMinSize = 1024 * 1024 * 2;
     private boolean sharedBuffer;
+    private boolean runtimeFiber;
     private List<WasmGCCustomTypeMapperFactory> customTypeMapperFactories = new ArrayList<>();
     private EntryPointTransformation entryPointTransformation = new EntryPointTransformation();
     private List<Supplier<Collection<MethodReference>>> additionalMethodsOnCallSites = new ArrayList<>();
@@ -174,6 +176,10 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
         this.compactMode = compactMode;
     }
 
+    public void setRuntimeFiber(boolean runtimeFiber) {
+        this.runtimeFiber = runtimeFiber;
+    }
+
     @Override
     public void addCustomTypeMapperFactory(WasmGCCustomTypeMapperFactory customTypeMapperFactory) {
         customTypeMapperFactories.add(customTypeMapperFactory);
@@ -221,6 +227,7 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
     @Override
     public void contributeDependencies(DependencyAnalyzer dependencyAnalyzer) {
         var deps = new WasmGCDependencies(dependencyAnalyzer);
+        deps.setRuntimeFiber(runtimeFiber);
         deps.contribute();
         deps.contributeStandardExports();
         if (strict) {
@@ -265,12 +272,21 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
 
     @Override
     public String[] getPlatformTags() {
-        return new String[] { Platforms.WEBASSEMBLY_GC };
+        var tags = new ArrayList<>(List.of(Platforms.WEBASSEMBLY_GC));
+        if (runtimeFiber) {
+            tags.add(Platforms.RUNTIME_FIBER);
+        }
+        return tags.toArray(new String[0]);
     }
 
     @Override
     public boolean isAsyncSupported() {
         return true;
+    }
+
+    @Override
+    public boolean isAlwaysAsync() {
+        return runtimeFiber;
     }
 
     @Override
@@ -302,9 +318,6 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
         for (var provider : additionalMethodsOnCallSites) {
             methodsOnCallSites.addAll(provider.get());
         }
-        var asyncMethodFinder = new AsyncMethodFinder(controller.getDependencyInfo().getCallGraph(),
-                controller.getDependencyInfo());
-        asyncMethodFinder.find(classes);
         var declarationsGenerator = new WasmGCDeclarationsGenerator(
                 module,
                 classes,
@@ -322,12 +335,21 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
                 inlineIntrinsics,
                 bodyIntrinsics
         );
-        declarationsGenerator.setAsyncMethodFinder(asyncMethodFinder);
+        Set<MethodReference> asyncSplitMethods;
+        if (runtimeFiber) {
+            declarationsGenerator.setRuntimeFiber(true);
+            asyncSplitMethods = Set.of();
+        } else {
+            var asyncMethodFinder = new AsyncMethodFinder(controller.getDependencyInfo().getCallGraph(),
+                    controller.getDependencyInfo());
+            asyncMethodFinder.find(classes);
+            declarationsGenerator.setAsyncMethodFinder(asyncMethodFinder);
+            asyncSplitMethods = asyncMethodFinder.getAsyncFamilyMethods();
+        }
         declarationsGenerator.setFriendlyToDebugger(controller.isFriendlyToDebugger());
         declarationsGenerator.setCompactMode(compactMode);
         var moduleGenerator = new WasmGCModuleGenerator(declarationsGenerator);
-        var codeGenContext = createCodeGenContext(classes, declarationsGenerator,
-                asyncMethodFinder.getAsyncFamilyMethods());
+        var codeGenContext = createCodeGenContext(classes, declarationsGenerator, asyncSplitMethods);
         var codeGenRegistry = createCodeGenRegistry(inlineIntrinsics, bodyIntrinsics);
         WasmGCIntrinsics.apply(reflection, codeGenContext, inlineIntrinsics, bodyIntrinsics);
         for (var contributor : intrinsicContributors) {
@@ -354,6 +376,11 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
         if (controller.getDependencyInfo().getMethod(refQueueSupplyRef) != null) {
             var refQueueSupplyFunction = declarationsGenerator.functions().forInstanceMethod(refQueueSupplyRef);
             refQueueSupplyFunction.setExportName("teavm.reportGarbageCollectedValue");
+        }
+
+        if (runtimeFiber) {
+            var fiberCallFunction = declarationsGenerator.functions().forStaticMethod(WasmGCDependencies.FIBER_CALL);
+            fiberCallFunction.setExportName(WasmFiber.CALL_EXPORT_NAME);
         }
 
         var buffersHeap = needsBuffersHeap(controller.getDependencyInfo());

@@ -398,6 +398,7 @@ public class TeaVMTool {
         target.setDebugInfoLocation(wasmDebugInfoLocation);
         target.setBufferHeapMinSize(minDirectBuffersSize);
         target.setSharedBuffer(sharedBuffer);
+        target.setRuntimeFiber(runtimeFiber);
         if (sourceMapsFileGenerated) {
             wasmSourceMapWriter = new SourceMapBuilder();
             target.setSourceMapBuilder(wasmSourceMapWriter);

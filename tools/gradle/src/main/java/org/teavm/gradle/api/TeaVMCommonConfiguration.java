@@ -34,8 +34,10 @@ public interface TeaVMCommonConfiguration {
     Property<Boolean> getAsyncEnabled();
 
     /**
-     * Whether threads are suspended and resumed by runtime ({@code true}, default) or by transforming async methods
-     * to state machines at compile time ({@code false}). Currently, only supported by C backend, others ignore it.
+     * Whether threads are suspended and resumed by runtime ({@code true}) or by transforming async methods
+     * to state machines at compile time ({@code false}). Supported by C backend (default is {@code true})
+     * and WebAssembly GC backend (default is {@code false} regardless of the value in {@code all} configuration,
+     * since it requires JS Promise integration support from the browser). JavaScript backend ignores it.
      */
     Property<Boolean> getRuntimeFiber();
 

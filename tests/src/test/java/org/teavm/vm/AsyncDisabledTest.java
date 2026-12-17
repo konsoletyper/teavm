@@ -39,7 +39,8 @@ public class AsyncDisabledTest {
 
     @Test
     public void errorReportedWhenDisabledWasmGC() {
-        checkErrorReported(WasmGCTarget::new);
+        checkErrorReported(() -> createWasmGCTarget(true));
+        checkErrorReported(() -> createWasmGCTarget(false));
     }
 
     @Test
@@ -55,7 +56,8 @@ public class AsyncDisabledTest {
 
     @Test
     public void noErrorWhenEnabledWasmGC() {
-        assertEquals(List.of(), compile(WasmGCTarget::new, SleepingProgram.class, true));
+        assertEquals(List.of(), compile(() -> createWasmGCTarget(true), SleepingProgram.class, true));
+        assertEquals(List.of(), compile(() -> createWasmGCTarget(false), SleepingProgram.class, true));
     }
 
     @Test
@@ -67,9 +69,16 @@ public class AsyncDisabledTest {
     @Test
     public void synchronizationAllowedWhenDisabled() {
         assertEquals(List.of(), compile(JavaScriptTarget::new, SynchronizedProgram.class, false));
-        assertEquals(List.of(), compile(WasmGCTarget::new, SynchronizedProgram.class, false));
+        assertEquals(List.of(), compile(() -> createWasmGCTarget(true), SynchronizedProgram.class, false));
+        assertEquals(List.of(), compile(() -> createWasmGCTarget(false), SynchronizedProgram.class, false));
         assertEquals(List.of(), compile(() -> createCTarget(true), SynchronizedProgram.class, false));
         assertEquals(List.of(), compile(() -> createCTarget(false), SynchronizedProgram.class, false));
+    }
+
+    private static WasmGCTarget createWasmGCTarget(boolean runtimeFiber) {
+        var target = new WasmGCTarget();
+        target.setRuntimeFiber(runtimeFiber);
+        return target;
     }
 
     private static CTarget createCTarget(boolean runtimeFiber) {

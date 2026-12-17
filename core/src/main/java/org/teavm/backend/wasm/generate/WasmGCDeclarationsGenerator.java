@@ -152,6 +152,13 @@ public class WasmGCDeclarationsGenerator {
         return classGenerator.getSupertypeProvider();
     }
 
+    public void setRuntimeFiber(boolean runtimeFiber) {
+        methodGenerator.setRuntimeFiber(runtimeFiber);
+        classGenerator.setClassInitEntryProvider(className -> methodGenerator.needsClassInitEntry(className)
+                ? methodGenerator.createClassInitEntry(className)
+                : null);
+    }
+
     public void setAsyncMethodFinder(AsyncMethodFinder asyncMethodFinder) {
         var asyncSplitMethods = asyncMethodFinder.getAsyncFamilyMethods();
         classGenerator.setAsyncSplitMethods(asyncSplitMethods);
