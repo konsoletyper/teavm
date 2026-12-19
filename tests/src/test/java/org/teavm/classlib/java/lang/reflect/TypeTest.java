@@ -192,6 +192,13 @@ public class TypeTest {
     }
     
     @Test
+    public void annotatedNonGenericField() throws Exception {
+        var field = G.class.getDeclaredField("flag");
+        assertEquals(boolean.class, field.getGenericType());
+        assertTrue(field.isAnnotationPresent(SomeAnnot.class));
+    }
+
+    @Test
     public void genericMethodType() throws Exception {
         var method = A.class.getMethod("bar", Object.class);
         assertEquals(void.class, method.getGenericReturnType());
@@ -275,6 +282,12 @@ public class TypeTest {
         Number c;
     }
     
+    static class G {
+        @Reflectable
+        @SomeAnnot
+        boolean flag;
+    }
+
     @SomeAnnot
     static class C {
     }
