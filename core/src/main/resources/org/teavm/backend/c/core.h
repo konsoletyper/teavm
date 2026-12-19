@@ -87,7 +87,7 @@ inline static void* teavm_enumConstant(TeaVM_Class* cls, int32_t index) {
 }
 
 #ifdef TEAVM_CLASS_INIT_NEW_INSTANCE_USED
-    int32_t teavm_initNewInstance(void* cls, void* obj) {
+    static inline int32_t teavm_initNewInstance(void* cls, void* obj) {
         TeaVM_Class* castClass = (TeaVM_Class*) cls;
         if (castClass->initNewInstance == NULL) {
             return 0;
