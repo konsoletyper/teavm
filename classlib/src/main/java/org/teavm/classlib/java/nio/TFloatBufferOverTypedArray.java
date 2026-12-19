@@ -90,7 +90,8 @@ class TFloatBufferOverTypedArray extends TFloatBufferImpl implements TArrayBuffe
 
     @Override
     void putImpl(int index, float[] src, int offset, int length) {
-        var slice = new Float32Array(Float32Array.fromJavaArray(src).getBuffer(), offset * 4, length);
+        var source = Float32Array.fromJavaArray(src);
+        var slice = new Float32Array(source.getBuffer(), source.getByteOffset() + offset * 4, length);
         data.set(slice, index);
     }
 

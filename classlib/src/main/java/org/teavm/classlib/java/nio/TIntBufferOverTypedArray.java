@@ -90,7 +90,8 @@ class TIntBufferOverTypedArray extends TIntBufferImpl implements TArrayBufferVie
 
     @Override
     void putImpl(int index, int[] src, int offset, int length) {
-        var slice = new Int32Array(Int32Array.fromJavaArray(src).getBuffer(), offset * 4, length);
+        var source = Int32Array.fromJavaArray(src);
+        var slice = new Int32Array(source.getBuffer(), source.getByteOffset() + offset * 4, length);
         data.set(slice, index);
     }
 

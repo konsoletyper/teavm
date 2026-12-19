@@ -90,7 +90,8 @@ class TShortBufferOverTypedArray extends TShortBufferImpl implements TArrayBuffe
 
     @Override
     void putImpl(int index, short[] src, int offset, int length) {
-        var slice = new Int16Array(Int16Array.fromJavaArray(src).getBuffer(), offset * 2, length);
+        var source = Int16Array.fromJavaArray(src);
+        var slice = new Int16Array(source.getBuffer(), source.getByteOffset() + offset * 2, length);
         data.set(slice, index);
     }
 

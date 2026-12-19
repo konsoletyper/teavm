@@ -90,7 +90,8 @@ class TLongBufferOverTypedArray extends TLongBufferImpl implements TArrayBufferV
 
     @Override
     void putImpl(int index, long[] src, int offset, int length) {
-        var slice = new BigInt64Array(BigInt64Array.fromJavaArray(src).getBuffer(), offset * 8, length);
+        var source = BigInt64Array.fromJavaArray(src);
+        var slice = new BigInt64Array(source.getBuffer(), source.getByteOffset() + offset * 8, length);
         data.set(slice, index);
     }
 
