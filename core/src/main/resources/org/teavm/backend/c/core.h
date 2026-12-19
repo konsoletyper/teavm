@@ -180,9 +180,19 @@ static inline void teavm_initializeClass(TeaVM_Class* cls, void (*initializer)()
 #define TEAVM_ADDRESS_ADD(address, offset) ((char *) (address) + (offset))
 #define TEAVM_STRUCTURE_ADD(structure, address, offset) (((structure*) (address)) + offset)
 
-#define TEAVM_TO_BYTE(i) ((((i) << 24) >> 24))
-#define TEAVM_TO_SHORT(i) ((((i) << 16) >> 16))
+#define TEAVM_TO_BYTE(i) ((int32_t) (int8_t) (i))
+#define TEAVM_TO_SHORT(i) ((int32_t) (int16_t) (i))
 #define TEAVM_TO_CHAR(i) ((char16_t) (i))
+
+// Java integer arithmetic wraps around, while signed overflow in C is undefined behaviour
+#define TEAVM_ADD_I32(a, b) ((int32_t) ((uint32_t) (a) + (uint32_t) (b)))
+#define TEAVM_SUB_I32(a, b) ((int32_t) ((uint32_t) (a) - (uint32_t) (b)))
+#define TEAVM_MUL_I32(a, b) ((int32_t) ((uint32_t) (a) * (uint32_t) (b)))
+#define TEAVM_NEG_I32(a) ((int32_t) (UINT32_C(0) - (uint32_t) (a)))
+#define TEAVM_ADD_I64(a, b) ((int64_t) ((uint64_t) (a) + (uint64_t) (b)))
+#define TEAVM_SUB_I64(a, b) ((int64_t) ((uint64_t) (a) - (uint64_t) (b)))
+#define TEAVM_MUL_I64(a, b) ((int64_t) ((uint64_t) (a) * (uint64_t) (b)))
+#define TEAVM_NEG_I64(a) ((int64_t) (UINT64_C(0) - (uint64_t) (a)))
 
 #define TEAVM_PACK_MONITOR(ref) (((int32_t) ((uintptr_t) (ref) - (uintptr_t) teavm_gc_heapAddress) / sizeof(int)) \
     | 0x80000000)

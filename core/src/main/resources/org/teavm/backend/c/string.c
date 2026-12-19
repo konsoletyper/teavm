@@ -10,13 +10,13 @@
 #endif
 
 int32_t teavm_hashCode(TeaVM_String* string) {
-    int32_t hashCode = INT32_C(0);
+    uint32_t hashCode = INT32_C(0);
     int32_t length = string->characters->size;
     char16_t* chars = TEAVM_ARRAY_DATA(string->characters, char16_t);
     for (int32_t i = INT32_C(0); i < length; ++i) {
-        hashCode = 31 * hashCode + chars[i];
+        hashCode = 31 * hashCode + (uint32_t) chars[i];
     }
-    return hashCode;
+    return (int32_t) hashCode;
 }
 
 int32_t teavm_equals(TeaVM_String* first, TeaVM_String* second) {
