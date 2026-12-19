@@ -1542,7 +1542,7 @@ public class CodeGenerationVisitor implements ExprVisitor, StatementVisitor {
             withCallSite();
         }
 
-        MethodReference methodRef = async || context.isRuntimeFiber() ? MONITOR_ENTER : MONITOR_ENTER_SYNC;
+        MethodReference methodRef = async || context.isRuntimeAsync() ? MONITOR_ENTER : MONITOR_ENTER_SYNC;
         classContext.importMethod(methodRef, true);
         writer.print(names.forMethod(methodRef)).print("(");
         statement.getObjectRef().acceptVisitor(this);
@@ -1566,7 +1566,7 @@ public class CodeGenerationVisitor implements ExprVisitor, StatementVisitor {
             withCallSite();
         }
 
-        MethodReference methodRef = async || context.isRuntimeFiber() ? MONITOR_EXIT : MONITOR_EXIT_SYNC;
+        MethodReference methodRef = async || context.isRuntimeAsync() ? MONITOR_EXIT : MONITOR_EXIT_SYNC;
         classContext.importMethod(methodRef, true);
         writer.print(names.forMethod(methodRef)).print("(");
         statement.getObjectRef().acceptVisitor(this);

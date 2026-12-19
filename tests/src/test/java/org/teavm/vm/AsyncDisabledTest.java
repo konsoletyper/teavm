@@ -75,15 +75,15 @@ public class AsyncDisabledTest {
         assertEquals(List.of(), compile(() -> createCTarget(false), SynchronizedProgram.class, false));
     }
 
-    private static WasmGCTarget createWasmGCTarget(boolean runtimeFiber) {
+    private static WasmGCTarget createWasmGCTarget(boolean runtimeAsync) {
         var target = new WasmGCTarget();
-        target.setRuntimeFiber(runtimeFiber);
+        target.setRuntimeAsync(runtimeAsync);
         return target;
     }
 
-    private static CTarget createCTarget(boolean runtimeFiber) {
+    private static CTarget createCTarget(boolean runtimeAsync) {
         var target = new CTarget(new CNameProvider());
-        target.setRuntimeFiber(runtimeFiber);
+        target.setRuntimeAsync(runtimeAsync);
         return target;
     }
 

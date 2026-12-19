@@ -39,7 +39,7 @@ public interface TeaVMCommonConfiguration {
      * and WebAssembly GC backend (default is {@code false} regardless of the value in {@code all} configuration,
      * since it requires JS Promise integration support from the browser). JavaScript backend ignores it.
      */
-    Property<Boolean> getRuntimeFiber();
+    Property<Boolean> getRuntimeAsync();
 
     /**
      * Whether Java assertions ({@code assert} statements) should be removed from generated code.

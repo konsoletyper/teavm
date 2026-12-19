@@ -77,7 +77,7 @@ public class InProcessBuildStrategy implements BuildStrategy {
     private boolean shortFileNames;
     private boolean assertionsRemoved;
     private boolean asyncEnabled;
-    private boolean runtimeFiber = true;
+    private boolean runtimeAsync = true;
 
     @Override
     public void init() {
@@ -272,8 +272,8 @@ public class InProcessBuildStrategy implements BuildStrategy {
     }
 
     @Override
-    public void setRuntimeFiber(boolean runtimeFiber) {
-        this.runtimeFiber = runtimeFiber;
+    public void setRuntimeAsync(boolean runtimeAsync) {
+        this.runtimeAsync = runtimeAsync;
     }
 
     @Override
@@ -315,7 +315,7 @@ public class InProcessBuildStrategy implements BuildStrategy {
         tool.setShortFileNames(shortFileNames);
         tool.setAssertionsRemoved(assertionsRemoved);
         tool.setAsyncEnabled(asyncEnabled);
-        tool.setRuntimeFiber(runtimeFiber);
+        tool.setRuntimeAsync(runtimeAsync);
 
         tool.getProperties().putAll(properties);
 

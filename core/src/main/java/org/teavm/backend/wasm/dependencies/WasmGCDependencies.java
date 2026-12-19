@@ -37,14 +37,14 @@ public class WasmGCDependencies {
             ValueType.object(WasmFiber.class.getName() + "$AsyncCallWrapper"), ValueType.VOID);
 
     private DependencyAnalyzer analyzer;
-    private boolean runtimeFiber;
+    private boolean runtimeAsync;
 
     public WasmGCDependencies(DependencyAnalyzer analyzer) {
         this.analyzer = analyzer;
     }
 
-    public void setRuntimeFiber(boolean runtimeFiber) {
-        this.runtimeFiber = runtimeFiber;
+    public void setRuntimeAsync(boolean runtimeAsync) {
+        this.runtimeAsync = runtimeAsync;
     }
 
     public void contribute() {
@@ -163,14 +163,14 @@ public class WasmGCDependencies {
 
     private void contributeFiber() {
         contributeEventQueue();
-        if (runtimeFiber) {
-            contributeRuntimeFiber();
+        if (runtimeAsync) {
+            contributeRuntimeAsync();
         } else {
             contributeCoroutines();
         }
     }
 
-    private void contributeRuntimeFiber() {
+    private void contributeRuntimeAsync() {
         var fiberCall = analyzer.linkMethod(FIBER_CALL);
         fiberCall.propagate(1, analyzer.getType(FIBER_CALL.parameterType(0)));
         fiberCall.use();

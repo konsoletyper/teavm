@@ -411,7 +411,7 @@ public class VMTest {
     }
 
     private static boolean supportsConcurrentClinit() {
-        return !PlatformDetector.isTeaVM() || PlatformDetector.isRuntimeFiber();
+        return !PlatformDetector.isTeaVM() || PlatformDetector.isRuntimeAsync();
     }
 
     @Test

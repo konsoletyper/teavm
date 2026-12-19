@@ -119,7 +119,7 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
         wasmGC.getSharedBuffer().convention(property("wasm-gc.sharedBuffer")
                 .map(Boolean::parseBoolean)
                 .orElse(false));
-        wasmGC.getRuntimeFiber().convention(property("wasm-gc.runtimeFiber")
+        wasmGC.getRuntimeAsync().convention(property("wasm-gc.runtimeAsync")
                 .map(Boolean::parseBoolean)
                 .orElse(false));
 
@@ -158,7 +158,7 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
         all.getOptimization().convention(OptimizationLevel.BALANCED);
         all.getFastGlobalAnalysis().convention(property("fastGlobalAnalysis").map(Boolean::parseBoolean).orElse(false));
         all.getAsyncEnabled().convention(property("asyncEnabled").map(Boolean::parseBoolean).orElse(false));
-        all.getRuntimeFiber().convention(property("runtimeFiber").map(Boolean::parseBoolean).orElse(true));
+        all.getRuntimeAsync().convention(property("runtimeAsync").map(Boolean::parseBoolean).orElse(true));
         all.getAssertionsRemoved().convention(property("assertionsRemoved").map(Boolean::parseBoolean)
                 .orElse(false));
         all.getOutOfProcess().convention(property("outOfProcess").map(Boolean::parseBoolean).orElse(false));
@@ -231,7 +231,7 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
         target.getDebugInformation().convention(source.getDebugInformation());
         target.getFastGlobalAnalysis().convention(source.getFastGlobalAnalysis());
         target.getAsyncEnabled().convention(source.getAsyncEnabled());
-        target.getRuntimeFiber().convention(source.getRuntimeFiber());
+        target.getRuntimeAsync().convention(source.getRuntimeAsync());
         target.getAssertionsRemoved().convention(source.getAssertionsRemoved());
         target.getProperties().putAll(source.getProperties());
 

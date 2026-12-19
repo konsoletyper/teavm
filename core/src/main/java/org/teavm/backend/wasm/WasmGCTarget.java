@@ -122,7 +122,7 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
     private WasmDebugInfoLevel debugLevel = WasmDebugInfoLevel.FULL;
     private int bufferHeapMinSize = 1024 * 1024 * 2;
     private boolean sharedBuffer;
-    private boolean runtimeFiber;
+    private boolean runtimeAsync;
     private List<WasmGCCustomTypeMapperFactory> customTypeMapperFactories = new ArrayList<>();
     private EntryPointTransformation entryPointTransformation = new EntryPointTransformation();
     private List<Supplier<Collection<MethodReference>>> additionalMethodsOnCallSites = new ArrayList<>();
@@ -176,8 +176,8 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
         this.compactMode = compactMode;
     }
 
-    public void setRuntimeFiber(boolean runtimeFiber) {
-        this.runtimeFiber = runtimeFiber;
+    public void setRuntimeAsync(boolean runtimeAsync) {
+        this.runtimeAsync = runtimeAsync;
     }
 
     @Override
@@ -227,7 +227,7 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
     @Override
     public void contributeDependencies(DependencyAnalyzer dependencyAnalyzer) {
         var deps = new WasmGCDependencies(dependencyAnalyzer);
-        deps.setRuntimeFiber(runtimeFiber);
+        deps.setRuntimeAsync(runtimeAsync);
         deps.contribute();
         deps.contributeStandardExports();
         if (strict) {
@@ -273,8 +273,8 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
     @Override
     public String[] getPlatformTags() {
         var tags = new ArrayList<>(List.of(Platforms.WEBASSEMBLY_GC));
-        if (runtimeFiber) {
-            tags.add(Platforms.RUNTIME_FIBER);
+        if (runtimeAsync) {
+            tags.add(Platforms.RUNTIME_ASYNC);
         }
         return tags.toArray(new String[0]);
     }
@@ -286,7 +286,7 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
 
     @Override
     public boolean isAlwaysAsync() {
-        return runtimeFiber;
+        return runtimeAsync;
     }
 
     @Override
@@ -336,8 +336,8 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
                 bodyIntrinsics
         );
         Set<MethodReference> asyncSplitMethods;
-        if (runtimeFiber) {
-            declarationsGenerator.setRuntimeFiber(true);
+        if (runtimeAsync) {
+            declarationsGenerator.setRuntimeAsync(true);
             asyncSplitMethods = Set.of();
         } else {
             var asyncMethodFinder = new AsyncMethodFinder(controller.getDependencyInfo().getCallGraph(),
@@ -378,7 +378,7 @@ public class WasmGCTarget implements TeaVMTarget, TeaVMWasmGCHost {
             refQueueSupplyFunction.setExportName("teavm.reportGarbageCollectedValue");
         }
 
-        if (runtimeFiber) {
+        if (runtimeAsync) {
             var fiberCallFunction = declarationsGenerator.functions().forStaticMethod(WasmGCDependencies.FIBER_CALL);
             fiberCallFunction.setExportName(WasmFiber.CALL_EXPORT_NAME);
         }

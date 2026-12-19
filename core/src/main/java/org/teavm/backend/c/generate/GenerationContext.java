@@ -50,7 +50,7 @@ public class GenerationContext {
     private List<Intrinsic> intrinsics;
     private List<Generator> generators;
     private Map<MethodReference, Intrinsic> intrinsicCache = new HashMap<>();
-    private boolean runtimeFiber;
+    private boolean runtimeAsync;
     private Predicate<MethodReference> asyncMethods;
     private BuildTarget buildTarget;
     private ClassInitializerInfo classInitializerInfo;
@@ -66,7 +66,7 @@ public class GenerationContext {
             DependencyInfo dependencies, StringPool stringPool, NameProvider names, FileNameProvider fileNames,
             Diagnostics diagnostics, ClassReaderSource classSource, ClassReaderSource initialClassSource,
             ClassHierarchy hierarchy, List<Intrinsic> intrinsics, List<Generator> generators,
-            boolean runtimeFiber, Predicate<MethodReference> asyncMethods, BuildTarget buildTarget,
+            boolean runtimeAsync, Predicate<MethodReference> asyncMethods, BuildTarget buildTarget,
             ClassInitializerInfo classInitializerInfo, boolean incremental, boolean vmAssertions, boolean heapDump,
             boolean obfuscated, Set<ValueType> types, Set<ValueType> typeLiterals,
             ClassMetadataRequirements metadataRequirements) {
@@ -82,7 +82,7 @@ public class GenerationContext {
         this.hierarchy = hierarchy;
         this.intrinsics = new ArrayList<>(intrinsics);
         this.generators = new ArrayList<>(generators);
-        this.runtimeFiber = runtimeFiber;
+        this.runtimeAsync = runtimeAsync;
         this.asyncMethods = asyncMethods;
         this.buildTarget = buildTarget;
         this.classInitializerInfo = classInitializerInfo;
@@ -157,8 +157,8 @@ public class GenerationContext {
         return null;
     }
 
-    public boolean isRuntimeFiber() {
-        return runtimeFiber;
+    public boolean isRuntimeAsync() {
+        return runtimeAsync;
     }
 
     public boolean isAsync(MethodReference method) {

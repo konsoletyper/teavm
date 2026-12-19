@@ -302,9 +302,9 @@ public class DaemonBuildStrategy implements BuildStrategy {
     }
 
     @Override
-    public void setRuntimeFiber(boolean runtimeFiber) {
-        if (!runtimeFiber) {
-            args.add("--no-runtime-fiber");
+    public void setRuntimeAsync(boolean runtimeAsync) {
+        if (!runtimeAsync) {
+            args.add("--no-runtime-async");
         }
     }
 

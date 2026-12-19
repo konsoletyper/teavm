@@ -187,7 +187,7 @@ public final class BuildDaemon {
         tool.setShortFileNames(commandLine.hasOption("short-file-names"));
         tool.setAssertionsRemoved(commandLine.hasOption("assertions-removed"));
         tool.setAsyncEnabled(commandLine.hasOption("async-enabled"));
-        tool.setRuntimeFiber(!commandLine.hasOption("no-runtime-fiber"));
+        tool.setRuntimeAsync(!commandLine.hasOption("no-runtime-async"));
 
         return classLoader;
     }
@@ -242,7 +242,7 @@ public final class BuildDaemon {
         options.addOption(Option.builder().longOpt("short-file-names").get());
         options.addOption(Option.builder().longOpt("assertions-removed").get());
         options.addOption(Option.builder().longOpt("async-enabled").get());
-        options.addOption(Option.builder().longOpt("no-runtime-fiber").get());
+        options.addOption(Option.builder().longOpt("no-runtime-async").get());
         return options;
     }
 }

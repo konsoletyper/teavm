@@ -143,7 +143,7 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
     private BasicBlock expectedBasicBlock;
     private boolean dontExpectBasicBlock;
     private boolean async;
-    private boolean runtimeFiber;
+    private boolean runtimeAsync;
     private Instruction[] definitions;
     private int[] usageCounts;
     private int[] branchConditionCounts;
@@ -171,8 +171,8 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
         this.asyncSplitMethods = asyncSplitMethods;
     }
 
-    public void setRuntimeFiber(boolean runtimeFiber) {
-        this.runtimeFiber = runtimeFiber;
+    public void setRuntimeAsync(boolean runtimeAsync) {
+        this.runtimeAsync = runtimeAsync;
     }
 
     public void setReturnBlock(WasmInstructionList returnBlock) {
@@ -1750,12 +1750,12 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
     }
 
     public void monitorEnter(WasmInstructionBuilder builder) {
-        var method = async || runtimeFiber ? MONITOR_ENTER : MONITOR_ENTER_SYNC;
+        var method = async || runtimeAsync ? MONITOR_ENTER : MONITOR_ENTER_SYNC;
         builder.call(context.functions().forStaticMethod(method), async);
     }
 
     public void monitorExit(WasmInstructionBuilder builder) {
-        var method = async || runtimeFiber ? MONITOR_EXIT : MONITOR_EXIT_SYNC;
+        var method = async || runtimeAsync ? MONITOR_EXIT : MONITOR_EXIT_SYNC;
         builder.call(context.functions().forStaticMethod(method), async);
     }
 

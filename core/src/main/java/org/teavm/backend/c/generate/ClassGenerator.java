@@ -450,7 +450,7 @@ public class ClassGenerator {
         String clinitName = context.getNames().forMethod(
                 new MethodReference(cls.getName(), "<clinit>", ValueType.VOID));
         codeWriter.print("TeaVM_Class* cls = (TeaVM_Class*) &").print(classInstanceName).println(";");
-        if (context.isRuntimeFiber()) {
+        if (context.isRuntimeAsync()) {
             includes.includeClass(RuntimeClass.class.getName());
             codeWriter.println("void* clsObj = teavm_getClassObject(cls);");
             codeWriter.println(context.getNames().forMethod(new MethodReference(RuntimeClass.class, "initializeClass",

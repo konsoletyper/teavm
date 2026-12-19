@@ -196,7 +196,7 @@ public final class Fiber {
 
     @Unmanaged
     public static Object currentThread() {
-        if (PlatformDetector.isRuntimeFiber()) {
+        if (PlatformDetector.isRuntimeAsync()) {
             if (PlatformDetector.isC()) {
                 return CFiber.currentThread();
             } else if (PlatformDetector.isWebAssemblyGC()) {
@@ -208,7 +208,7 @@ public final class Fiber {
 
     @Unmanaged
     public static Object currentObj() {
-        if (PlatformDetector.isRuntimeFiber()) {
+        if (PlatformDetector.isRuntimeAsync()) {
             if (PlatformDetector.isC()) {
                 return CFiber.currentObj();
             } else if (PlatformDetector.isWebAssemblyGC()) {
@@ -220,7 +220,7 @@ public final class Fiber {
 
     @Unmanaged
     public static void pinThread(Object thread) {
-        if (PlatformDetector.isRuntimeFiber()) {
+        if (PlatformDetector.isRuntimeAsync()) {
             if (PlatformDetector.isC()) {
                 CFiber.pinThread(thread);
             } else if (PlatformDetector.isWebAssemblyGC()) {
@@ -233,7 +233,7 @@ public final class Fiber {
 
     @Unmanaged
     public static void increaseUserFiberCount() {
-        if (PlatformDetector.isRuntimeFiber()) {
+        if (PlatformDetector.isRuntimeAsync()) {
             if (PlatformDetector.isC()) {
                 CFiber.increaseUserFiberCount();
             } else if (PlatformDetector.isWebAssemblyGC()) {
@@ -305,7 +305,7 @@ public final class Fiber {
     }
 
     public static Object suspend(AsyncCall call) throws Throwable {
-        if (PlatformDetector.isRuntimeFiber()) {
+        if (PlatformDetector.isRuntimeAsync()) {
             if (PlatformDetector.isC()) {
                 return CFiber.suspend(call);
             } else if (PlatformDetector.isWebAssemblyGC()) {
@@ -412,7 +412,7 @@ public final class Fiber {
     }
 
     public static void start(FiberRunner runner, boolean daemon) {
-        if (PlatformDetector.isRuntimeFiber()) {
+        if (PlatformDetector.isRuntimeAsync()) {
             if (PlatformDetector.isC()) {
                 CFiber.startFiber(runner, daemon);
             } else if (PlatformDetector.isWebAssemblyGC()) {

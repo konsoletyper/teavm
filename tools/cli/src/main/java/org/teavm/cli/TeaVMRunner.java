@@ -147,7 +147,7 @@ public final class TeaVMRunner {
                 .desc("Maximum heap size in megabytes (for C and WebAssembly)")
                 .build());
         options.addOption(Option.builder()
-                .longOpt("no-runtime-fiber")
+                .longOpt("no-runtime-async")
                 .desc("Transform async methods to state machines at compile time instead of switching threads "
                         + "in runtime")
                 .build());
@@ -241,7 +241,7 @@ public final class TeaVMRunner {
     private void parseGenerationOptions() {
         tool.setObfuscated(commandLine.hasOption("m"));
         tool.setStrict(commandLine.hasOption("strict"));
-        tool.setRuntimeFiber(!commandLine.hasOption("no-runtime-fiber"));
+        tool.setRuntimeAsync(!commandLine.hasOption("no-runtime-async"));
         parseJsModuleOption();
 
         if (commandLine.hasOption("max-toplevel-names")) {

@@ -152,8 +152,8 @@ public class WasmGCDeclarationsGenerator {
         return classGenerator.getSupertypeProvider();
     }
 
-    public void setRuntimeFiber(boolean runtimeFiber) {
-        methodGenerator.setRuntimeFiber(runtimeFiber);
+    public void setRuntimeAsync(boolean runtimeAsync) {
+        methodGenerator.setRuntimeAsync(runtimeAsync);
         classGenerator.setClassInitEntryProvider(className -> methodGenerator.needsClassInitEntry(className)
                 ? methodGenerator.createClassInitEntry(className)
                 : null);

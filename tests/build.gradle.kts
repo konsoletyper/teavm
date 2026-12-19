@@ -150,9 +150,9 @@ tasks.withType<Test>().configureEach {
     systemProperty("teavm.junit.c.shortFileNames", localProperties.get("teavm.tests.c.shortFileNames")
         .getOrElse(isWindowsOs.toString()))
 
-    systemProperty("teavm.junit.c.runtimeFiber", localProperties.get("teavm.tests.c.runtimeFiber")
+    systemProperty("teavm.junit.c.runtimeAsync", localProperties.get("teavm.tests.c.runtimeAsync")
         .orElse("true").get())
-    systemProperty("teavm.junit.wasm-gc.runtimeFiber", localProperties.get("teavm.tests.wasm-gc.runtimeFiber")
+    systemProperty("teavm.junit.wasm-gc.runtimeAsync", localProperties.get("teavm.tests.wasm-gc.runtimeAsync")
         .orElse("false").get())
 
     val dependencies = configurations.testRuntimeClasspath.get()

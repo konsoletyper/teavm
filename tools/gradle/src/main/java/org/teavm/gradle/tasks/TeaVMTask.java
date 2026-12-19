@@ -53,7 +53,7 @@ public abstract class TeaVMTask extends DefaultTask {
         getOptimization().convention(OptimizationLevel.BALANCED);
         getFastGlobalAnalysis().convention(false);
         getAsyncEnabled().convention(false);
-        getRuntimeFiber().convention(true);
+        getRuntimeAsync().convention(true);
         getAssertionsRemoved().convention(false);
         getOutOfProcess().convention(false);
         getProcessMemory().convention(512);
@@ -83,7 +83,7 @@ public abstract class TeaVMTask extends DefaultTask {
     public abstract Property<Boolean> getAsyncEnabled();
 
     @Input
-    public abstract Property<Boolean> getRuntimeFiber();
+    public abstract Property<Boolean> getRuntimeAsync();
 
     @Input
     @Optional
@@ -150,7 +150,7 @@ public abstract class TeaVMTask extends DefaultTask {
         builder.setOptimizationLevel(map(getOptimization().get()));
         builder.setFastDependencyAnalysis(getFastGlobalAnalysis().get());
         builder.setAsyncEnabled(getAsyncEnabled().get());
-        builder.setRuntimeFiber(getRuntimeFiber().get());
+        builder.setRuntimeAsync(getRuntimeAsync().get());
         builder.setAssertionsRemoved(getAssertionsRemoved().get());
         builder.setTargetDirectory(getOutputDir().get().getAbsolutePath());
         builder.setClassesToPreserve(getPreservedClasses().get().toArray(new String[0]));

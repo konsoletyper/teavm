@@ -570,9 +570,9 @@ export function hasJspi(): boolean {
     return typeof wasm.Suspending === "function" && typeof wasm.promising === "function";
 }
 
-const jspiMissingMessage = "Module was compiled with runtime fibers enabled, which requires JS Promise "
+const jspiMissingMessage = "Module was compiled with runtime async enabled, which requires JS Promise "
     + "integration (JSPI) support, but the environment does not support it. "
-    + "Either use an environment with JSPI support, or disable runtime fibers in TeaVM compiler options";
+    + "Either use an environment with JSPI support, or disable runtime async in TeaVM compiler options";
 
 function checkJspiSupport(module: WebAssembly.Module): void {
     if (hasJspi()) {

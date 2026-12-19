@@ -588,6 +588,6 @@ public class TObject {
     }
 
     private static Object lockOwner() {
-        return PlatformDetector.isRuntimeFiber() ? Fiber.currentObj() : TThread.currentThread();
+        return PlatformDetector.isRuntimeAsync() ? Fiber.currentObj() : TThread.currentThread();
     }
 }

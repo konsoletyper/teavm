@@ -52,8 +52,8 @@ public final class PlatformDetector {
         return false;
     }
 
-    @PlatformMarker(Platforms.RUNTIME_FIBER)
-    public static boolean isRuntimeFiber() {
+    @PlatformMarker(Platforms.RUNTIME_ASYNC)
+    public static boolean isRuntimeAsync() {
         return false;
     }
 }

@@ -119,7 +119,7 @@ public class WasmGCMethodGenerator implements BaseWasmFunctionRepository {
     private Set<MethodReference> asyncMethods = Set.of();
     private Set<MethodReference> asyncSplitMethods = Set.of();
     private CoroutineTransformation coroutineTransformation;
-    private boolean runtimeFiber;
+    private boolean runtimeAsync;
 
     public WasmGCMethodGenerator(
             WasmModule module,
@@ -161,8 +161,8 @@ public class WasmGCMethodGenerator implements BaseWasmFunctionRepository {
         this.asyncMethods = asyncMethods;
     }
 
-    public void setRuntimeFiber(boolean runtimeFiber) {
-        this.runtimeFiber = runtimeFiber;
+    public void setRuntimeAsync(boolean runtimeAsync) {
+        this.runtimeAsync = runtimeAsync;
     }
 
     public void setAsyncSplitMethods(Set<MethodReference> asyncSplitMethods) {
@@ -352,7 +352,7 @@ public class WasmGCMethodGenerator implements BaseWasmFunctionRepository {
         addInitializerErase(method, function);
         
         var codeGen = new WasmCodeGenerator(context, asyncSplitMethods);
-        codeGen.setRuntimeFiber(runtimeFiber);
+        codeGen.setRuntimeAsync(runtimeAsync);
         wrapSynchronizedMethod(method, codeGen, function, firstVar, isSuspend);
         new WasmDeadCodeEliminator().optimize(function);
         if (function.getBody().getLast() instanceof WasmReturn) {
@@ -568,7 +568,7 @@ public class WasmGCMethodGenerator implements BaseWasmFunctionRepository {
     }
 
     public boolean needsClassInitEntry(String className) {
-        if (!runtimeFiber) {
+        if (!runtimeAsync) {
             return false;
         }
         var cls = classes.get(className);
