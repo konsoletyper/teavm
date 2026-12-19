@@ -58,6 +58,7 @@ dependencies {
     testImplementation(project(":tools:junit"))
     testImplementation(project(":tools:browser-runner"))
     testImplementation(libs.hppc)
+    testImplementation(libs.asm)
     testImplementation(libs.rhino)
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.junit.jupiter.params)

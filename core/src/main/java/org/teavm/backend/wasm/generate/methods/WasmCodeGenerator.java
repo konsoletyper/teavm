@@ -135,6 +135,7 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
     private PreciseTypeInference typeInference;
     private WasmInstructionList[] labels;
     private boolean[] exceptionHandlers;
+    private boolean[] handlerLoopHeads;
     private MethodReference currentMethod;
     private Program currentProgram;
     private WasmFunction currentWasmFunction;
@@ -237,6 +238,8 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
             }
         }
         var flowRoots = flowReconstruction.reconstruct(program);
+        handlerLoopHeads = new boolean[program.basicBlockCount()];
+        findHandlerLoopHeads(flowRoots);
         builder = rootBuilder.builder();
         for (var root : flowRoots) {
             root.acceptVisitor(this);
@@ -249,6 +252,7 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
         builder = null;
         labels = null;
         exceptionHandlers = null;
+        handlerLoopHeads = null;
         typeInference = null;
         definitions = null;
         usageCounts = null;
@@ -290,6 +294,12 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
                 fallthroughHandlerType = handlerType(fallthroughHandler);
                 break;
             }
+        }
+        // Nothing jumps normally to a handler, so when the try exits to a handler, the exit receives the exception
+        if (fallthroughHandler == null && node.blockAfter != null && exceptionHandlers[node.blockAfter.getIndex()]
+                && labels[node.blockAfter.getIndex()] == null) {
+            fallthroughHandler = node.blockAfter;
+            fallthroughHandlerType = handlerType(fallthroughHandler);
         }
         var throwableType = throwableType();
         var catchBlock = builder.block(fallthroughHandlerType);
@@ -347,6 +357,14 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
     // at this point, since blocks starting at the handler are opened before it, and a block can't
     // consume values from the enclosing stack.
     private void storeException(BasicBlock handler) {
+        if (handlerLoopHeads[handler.getIndex()]) {
+            // Passed to the loop as its parameter
+            return;
+        }
+        doStoreException(handler);
+    }
+
+    private void doStoreException(BasicBlock handler) {
         if (handler.getFirstInstruction() != null) {
             builder.setCurrentLocation(handler.getFirstInstruction().getLocation());
         }
@@ -369,6 +387,21 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
         return throwableType();
     }
 
+    private void findHandlerLoopHeads(List<FlowTreeNode> nodes) {
+        for (var node : nodes) {
+            if (node instanceof FlowTreeNode.TryCatch tryCatch) {
+                findHandlerLoopHeads(tryCatch.tryBody);
+            } else if (node instanceof FlowTreeNode.Block block) {
+                findHandlerLoopHeads(block.body);
+            } else if (node instanceof FlowTreeNode.Loop loop) {
+                if (exceptionHandlers[loop.head.getIndex()]) {
+                    handlerLoopHeads[loop.head.getIndex()] = true;
+                }
+                findHandlerLoopHeads(loop.body);
+            }
+        }
+    }
+
     private List<FlowTreeNode.TryCatch> extractTryCatches(FlowTreeNode.TryCatch node) {
         var tryCatchNodes = new ArrayList<FlowTreeNode.TryCatch>();
         while (true) {
@@ -388,8 +421,15 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
     @Override
     public void visit(FlowTreeNode.Loop node) {
         var outerBuilder = builder;
-        builder = builder.loop();
-        labels[node.head.getIndex()] = builder.list;
+        var head = node.head;
+        if (handlerLoopHeads[head.getIndex()]) {
+            // Only exception dispatch jumps to handler, so each jump to the loop passes the exception
+            builder = builder.loop(context.functionTypes().of(null, handlerType(head)).asBlock());
+            doStoreException(head);
+        } else {
+            builder = builder.loop();
+        }
+        labels[head.getIndex()] = builder.list;
         for (var part : node.body) {
             part.acceptVisitor(this);
         }
