@@ -64,8 +64,8 @@ public class ProgramViolation {
         MISSING_INCOMING,
         /** Phi has more than one incoming from a block which jumps to the phi's block by a normal edge. */
         MULTIPLE_INCOMINGS,
-        /** Block is both normal and exceptional predecessor of another block. */
-        NORMAL_AND_EXCEPTIONAL_EDGE,
+        /** Exception handler has a normal predecessor. */
+        NORMAL_EDGE_TO_HANDLER,
         /**
          * In a group of handler phi incomings from a protected block, an incoming not defined by
          * an instruction of the protected block is not the first one.

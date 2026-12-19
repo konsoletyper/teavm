@@ -24,7 +24,7 @@ import static org.teavm.model.util.ProgramViolation.Kind.INCOMING_FROM_NON_PREDE
 import static org.teavm.model.util.ProgramViolation.Kind.MISSING_INCOMING;
 import static org.teavm.model.util.ProgramViolation.Kind.MULTIPLE_DEFINITION;
 import static org.teavm.model.util.ProgramViolation.Kind.MULTIPLE_INCOMINGS;
-import static org.teavm.model.util.ProgramViolation.Kind.NORMAL_AND_EXCEPTIONAL_EDGE;
+import static org.teavm.model.util.ProgramViolation.Kind.NORMAL_EDGE_TO_HANDLER;
 import static org.teavm.model.util.ProgramViolation.Kind.NOT_DOMINATED;
 import static org.teavm.model.util.ProgramViolation.Kind.PHI_IN_ENTRY_BLOCK;
 import static org.teavm.model.util.ProgramViolation.Kind.UNDEFINED_VARIABLE;
@@ -122,7 +122,12 @@ public class ProgramCheckerTest {
 
     @Test
     public void normalAndExceptionalEdge() {
-        doTest(NORMAL_AND_EXCEPTIONAL_EDGE);
+        doTest(NORMAL_EDGE_TO_HANDLER);
+    }
+
+    @Test
+    public void normalEdgeToHandler() {
+        doTest(NORMAL_EDGE_TO_HANDLER);
     }
 
     @Test

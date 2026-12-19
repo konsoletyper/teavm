@@ -43,7 +43,7 @@ import org.teavm.model.text.ListingBuilder;
  *   <li>definition of a variable dominates all its usages; for phi incomings, definition must dominate
  *     the end of the incoming's source block;</li>
  *   <li>phi incomings cover exactly predecessors of phi's block, one incoming per normal edge;</li>
- *   <li>no block is both normal and exceptional predecessor of another block;</li>
+ *   <li>exception handlers have no normal predecessors;</li>
  *   <li>for each handler phi and each protected block, incomings from this block (in order of the list)
  *     consist of at most one <i>entry value</i>, which is not defined by an instruction of the protected block
  *     and which must go first, followed by values defined by instructions of the protected block,
@@ -222,15 +222,13 @@ public class ProgramChecker {
             }
         }
 
-        // The compiler loosely relies on this in some places (for example, PhiUpdater does not
-        // rename incomings on normal edge to exception handler, so they get lost), mostly to avoid
-        // dealing with ambiguity of such incomings. Can be relaxed when all such places are fixed.
         for (int i = 0; i < program.basicBlockCount(); ++i) {
+            if (exceptionalPredecessors.get(i).isEmpty()) {
+                continue;
+            }
             for (var predecessor : normalPredecessors.get(i)) {
-                if (exceptionalPredecessors.get(i).contains(predecessor)) {
-                    report(ProgramViolation.Kind.NORMAL_AND_EXCEPTIONAL_EDGE, predecessor.getIndex(),
-                            "$" + predecessor.getIndex() + " both jumps to $" + i + " and is protected by it");
-                }
+                report(ProgramViolation.Kind.NORMAL_EDGE_TO_HANDLER, i, "exception handler $" + i
+                        + " has normal predecessor $" + predecessor.getIndex());
             }
         }
     }
@@ -322,7 +320,7 @@ public class ProgramChecker {
             var incomings = entry.getValue();
             if (normal.contains(source)) {
                 if (exceptional.contains(source)) {
-                    // Already reported as NORMAL_AND_EXCEPTIONAL_EDGE, incomings are ambiguous here
+                    // Already reported as NORMAL_EDGE_TO_HANDLER, incomings are ambiguous here
                     continue;
                 }
                 if (incomings.size() > 1) {
