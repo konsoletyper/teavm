@@ -36,6 +36,14 @@ Currently, three backends are supported:
 * `/samples` - samples for end users
 
 
+# Codebase manual
+
+`/doc` contains a manual for people and agents working on the codebase (not user documentation):
+recipes and non-obvious techniques. Start from `doc/index.md` and check it when a task looks unusual,
+e.g. `doc/test-recipies.md` before writing an unusual test. When you discover a reusable technique,
+suggest adding it there.
+
+
 # Testing
 
 We prefer to write end-to-end tests, which:
