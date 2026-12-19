@@ -69,7 +69,7 @@ typedef struct TeaVM_StackFrame {
         struct { TeaVM_StackFrame header; void* data[(sz)]; } teavm_shadowStack; \
         teavm_shadowStack.header.nextDiff = teavm_stackTop == NULL \
                 ? 0 \
-                : (int16_t) ((char*) teavm_stackTop - (char*) &teavm_shadowStack); \
+                : (int16_t) ((uintptr_t) teavm_stackTop - (uintptr_t) &teavm_shadowStack); \
         teavm_shadowStack.header.callSites = (cs); \
         teavm_shadowStack.header.size = (sz); \
         teavm_stackTop = &teavm_shadowStack.header
@@ -82,7 +82,7 @@ typedef struct TeaVM_StackFrame {
         struct { TeaVM_StackFrame header; void* data[(sz)]; } teavm_shadowStack; \
         teavm_shadowStack.header.nextDiff = teavm_stackTop == NULL \
                 ? 0 \
-                : (int16_t) ((char*) teavm_stackTop - (char*) &teavm_shadowStack); \
+                : (int16_t) ((uintptr_t) teavm_stackTop - (uintptr_t) &teavm_shadowStack); \
         teavm_shadowStack.header.size = (sz); \
         teavm_stackTop = &teavm_shadowStack.header
 
@@ -104,7 +104,7 @@ typedef struct TeaVM_StackFrame {
 #define TEAVM_SET_EXCEPTION_HANDLER_RESTORE(frame) (((TeaVM_StackFrame*) (frame))->callSiteId--)
 #define TEAVM_GET_NEXT_FRAME_DIFF(frame) (((TeaVM_StackFrame*) (frame))->nextDiff)
 #define TEAVM_GET_NEXT_FRAME(frame) (TEAVM_GET_NEXT_FRAME_DIFF(frame) != 0 \
-    ? (TeaVM_StackFrame*) (((char*) (frame)) + TEAVM_GET_NEXT_FRAME_DIFF(frame)) \
+    ? (TeaVM_StackFrame*) ((uintptr_t) (frame) + (intptr_t) TEAVM_GET_NEXT_FRAME_DIFF(frame)) \
     : NULL)
 #define TEAVM_GET_CALL_SITE_ID(frame) (((TeaVM_StackFrame*) (frame))->callSiteId)
 
