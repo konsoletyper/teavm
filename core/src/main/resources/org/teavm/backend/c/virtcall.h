@@ -1,7 +1,7 @@
 #pragma once
 #include "core.h"
 #include "definitions.h"
-#include "uchar.h"
+#include "chartypes.h"
 
 struct TeaVM_DynamicClass;
 

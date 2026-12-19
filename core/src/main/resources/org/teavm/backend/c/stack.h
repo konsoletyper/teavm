@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-#include "uchar.h"
+#include "chartypes.h"
 #include "string.h"
 #include "definitions.h"
 #include <assert.h>

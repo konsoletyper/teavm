@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <math.h>
 #include "definitions.h"
-#include "uchar.h"
+#include "chartypes.h"
 #include "heapdump.h"
 #include "memory.h"
 #include "core_defs.h"
