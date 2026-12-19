@@ -144,6 +144,20 @@ public class FormatterTest {
     }
 
     @Test
+    public void formatsNullNumericArguments() {
+        assertEquals("null", new Formatter().format("%f", new Object[] { null }).toString());
+        assertEquals("nu", new Formatter().format("%.2f", new Object[] { null }).toString());
+        assertEquals("   nu", new Formatter().format("%5.2f", new Object[] { null }).toString());
+        assertEquals("null", new Formatter().format("%+f", new Object[] { null }).toString());
+        assertEquals("null", new Formatter().format("%d", new Object[] { null }).toString());
+        assertEquals(" null", new Formatter().format("%05d", new Object[] { null }).toString());
+        assertEquals("null", new Formatter().format("%+d", new Object[] { null }).toString());
+        assertEquals("null", new Formatter().format("%x", new Object[] { null }).toString());
+        assertEquals("NULL", new Formatter().format("%X", new Object[] { null }).toString());
+        assertEquals("null", new Formatter().format("%o", new Object[] { null }).toString());
+    }
+
+    @Test
     public void formatsDecimalInteger() {
         assertEquals("1 2 3 4", new Formatter().format("%d %d %d %d", (byte) 1, (short) 2, 3, 4L).toString());
 

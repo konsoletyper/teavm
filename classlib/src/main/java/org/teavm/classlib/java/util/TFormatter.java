@@ -306,6 +306,10 @@ public final class TFormatter implements Closeable, Flushable {
             }
 
             Object arg = args[argumentIndex];
+            if (arg == null) {
+                formatGivenString(upperCase, "null");
+                return;
+            }
             boolean negative;
             if (arg instanceof Double) {
                 negative = (Double) arg < 0;
@@ -445,6 +449,10 @@ public final class TFormatter implements Closeable, Flushable {
 
             String str;
             Object arg = args[argumentIndex];
+            if (arg == null) {
+                formatGivenString(upperCase, "null");
+                return;
+            }
             boolean negative;
             if (arg instanceof Long) {
                 long value = (Long) arg;
@@ -519,6 +527,10 @@ public final class TFormatter implements Closeable, Flushable {
 
             String str;
             Object arg = args[argumentIndex];
+            if (arg == null) {
+                formatGivenString(upperCase, "null");
+                return;
+            }
             if (arg instanceof Long) {
                 str = IntegerUtil.toUnsignedLogRadixString((Long) arg, radixLog2);
             } else if (arg instanceof Integer) {
