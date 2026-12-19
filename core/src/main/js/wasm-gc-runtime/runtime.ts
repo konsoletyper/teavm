@@ -468,6 +468,9 @@ function coreImports(imports: Record<string, unknown>, context: Context): void {
     });
     imports.teavm = {
         createWeakRef(value: object, ref: object, queue: unknown) {
+            if (value === null) {
+                return null;
+            }
             const weakRef = new WeakRef(value);
             if (queue !== null) {
                 finalizationRegistry.register(value, { ref: new WeakRef(ref), queue }, weakRef);

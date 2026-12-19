@@ -36,6 +36,12 @@ import org.teavm.junit.TestPlatform;
 @EachTestCompiledSeparately
 public class WeakReferenceTest {
     @Test
+    public void weakReferenceNull() {
+        var ref = new WeakReference<>(null);
+        assertNull(ref.get());
+    }
+    
+    @Test
     public void weakReferenceDeps() {
         var a = new A();
         var b = new B();
