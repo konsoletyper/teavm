@@ -18,7 +18,12 @@ package org.teavm.gradle;
 import groovy.lang.Closure;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Pattern;
+import javax.inject.Inject;
 import org.gradle.api.Action;
+import org.gradle.api.InvalidUserDataException;
+import org.gradle.api.Named;
+import org.gradle.api.NamedDomainObjectContainer;
 import org.gradle.api.Project;
 import org.gradle.api.model.ObjectFactory;
 import org.teavm.gradle.api.JSModuleType;
@@ -26,9 +31,12 @@ import org.teavm.gradle.api.OptimizationLevel;
 import org.teavm.gradle.api.SourceFilePolicy;
 import org.teavm.gradle.api.TeaVMCConfiguration;
 import org.teavm.gradle.api.TeaVMCommonConfiguration;
+import org.teavm.gradle.api.TeaVMConfiguration;
+import org.teavm.gradle.api.TeaVMDevServerConfiguration;
 import org.teavm.gradle.api.TeaVMExtension;
 import org.teavm.gradle.api.TeaVMJSConfiguration;
 import org.teavm.gradle.api.TeaVMWasmGCConfiguration;
+import org.teavm.gradle.api.TeaVMWebConfiguration;
 import org.teavm.gradle.api.WasmDebugInfoLevel;
 import org.teavm.gradle.api.WasmDebugInfoLocation;
 
@@ -37,6 +45,10 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
     private TeaVMWasmGCConfiguration wasmGC;
     private TeaVMCConfiguration c;
     private TeaVMCommonConfiguration all;
+    private NamedDomainObjectContainer<TeaVMJSConfiguration> jsBuilds;
+    private NamedDomainObjectContainer<TeaVMWasmGCConfiguration> wasmGCBuilds;
+    private NamedDomainObjectContainer<TeaVMCConfiguration> cBuilds;
+    private static final Pattern BUILD_NAME_PATTERN = Pattern.compile("[a-zA-Z][a-zA-Z0-9]*");
 
     TeaVMExtensionImpl(Project project, ObjectFactory objectFactory) {
         super(project, objectFactory);
@@ -48,6 +60,32 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
         inherit(wasmGC, all);
         inherit(c, all);
         setupDefaults();
+
+        jsBuilds = objectFactory.domainObjectContainer(TeaVMJSConfiguration.class, name -> {
+            validateBuildName(name);
+            var build = objectFactory.newInstance(NamedJSConfiguration.class, name);
+            inheritJs(build, js, name);
+            return build;
+        });
+        wasmGCBuilds = objectFactory.domainObjectContainer(TeaVMWasmGCConfiguration.class, name -> {
+            validateBuildName(name);
+            var build = objectFactory.newInstance(NamedWasmGCConfiguration.class, name);
+            inheritWasmGC(build, wasmGC, name);
+            return build;
+        });
+        cBuilds = objectFactory.domainObjectContainer(TeaVMCConfiguration.class, name -> {
+            validateBuildName(name);
+            var build = objectFactory.newInstance(NamedCConfiguration.class, name);
+            inheritC(build, c, name);
+            return build;
+        });
+    }
+
+    private static void validateBuildName(String name) {
+        if (!BUILD_NAME_PATTERN.matcher(name).matches()) {
+            throw new InvalidUserDataException("Invalid TeaVM build name '" + name + "'. Build name must start "
+                    + "with a letter and contain only letters and digits");
+        }
     }
 
     private void setupDefaults() {
@@ -181,6 +219,21 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
     }
 
     @Override
+    public NamedDomainObjectContainer<TeaVMJSConfiguration> getJsBuilds() {
+        return jsBuilds;
+    }
+
+    @Override
+    public void js(String name, Action<TeaVMJSConfiguration> action) {
+        action.execute(jsBuilds.maybeCreate(name));
+    }
+
+    @Override
+    public void js(String name, Closure<?> action) {
+        action.rehydrate(jsBuilds.maybeCreate(name), action.getOwner(), action.getThisObject()).call();
+    }
+
+    @Override
     public TeaVMWasmGCConfiguration getWasmGC() {
         return wasmGC;
     }
@@ -193,6 +246,21 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
     @Override
     public void wasmGC(Closure<?> action) {
         action.rehydrate(getWasmGC(), action.getOwner(), action.getThisObject()).call();
+    }
+
+    @Override
+    public NamedDomainObjectContainer<TeaVMWasmGCConfiguration> getWasmGCBuilds() {
+        return wasmGCBuilds;
+    }
+
+    @Override
+    public void wasmGC(String name, Action<TeaVMWasmGCConfiguration> action) {
+        action.execute(wasmGCBuilds.maybeCreate(name));
+    }
+
+    @Override
+    public void wasmGC(String name, Closure<?> action) {
+        action.rehydrate(wasmGCBuilds.maybeCreate(name), action.getOwner(), action.getThisObject()).call();
     }
 
     @Override
@@ -211,6 +279,21 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
     }
 
     @Override
+    public NamedDomainObjectContainer<TeaVMCConfiguration> getCBuilds() {
+        return cBuilds;
+    }
+
+    @Override
+    public void c(String name, Action<TeaVMCConfiguration> action) {
+        action.execute(cBuilds.maybeCreate(name));
+    }
+
+    @Override
+    public void c(String name, Closure<?> action) {
+        action.rehydrate(cBuilds.maybeCreate(name), action.getOwner(), action.getThisObject()).call();
+    }
+
+    @Override
     public TeaVMCommonConfiguration getAll() {
         return all;
     }
@@ -225,7 +308,7 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
         action.rehydrate(getAll(), action.getOwner(), action.getThisObject()).call();
     }
 
-    private void inherit(TeaVMCommonConfiguration target, TeaVMCommonConfiguration source) {
+    private static void inherit(TeaVMCommonConfiguration target, TeaVMCommonConfiguration source) {
         target.getMainClass().convention(source.getMainClass());
         target.getOutputDir().convention(source.getOutputDir());
         target.getDebugInformation().convention(source.getDebugInformation());
@@ -237,5 +320,125 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
 
         target.getOutOfProcess().convention(source.getOutOfProcess());
         target.getProcessMemory().convention(source.getProcessMemory());
+    }
+
+    private static void inheritJs(TeaVMJSConfiguration target, TeaVMJSConfiguration source, String name) {
+        inheritWeb(target, source, name);
+        target.getObfuscated().convention(source.getObfuscated());
+        target.getStrict().convention(source.getStrict());
+        target.getModuleType().convention(source.getModuleType());
+        target.getSourceMap().convention(source.getSourceMap());
+        target.getEntryPointName().convention(source.getEntryPointName());
+        target.getSourceFilePolicy().convention(source.getSourceFilePolicy());
+        target.getMaxTopLevelNames().convention(source.getMaxTopLevelNames());
+        inheritDevServer(target.getDevServer(), source.getDevServer());
+        target.getDevServer().getStackDeobfuscated().convention(source.getDevServer().getStackDeobfuscated());
+        target.getDevServer().getIndicator().convention(source.getDevServer().getIndicator());
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void inheritWasmGC(TeaVMWasmGCConfiguration target, TeaVMWasmGCConfiguration source,
+            String name) {
+        inheritWeb(target, source, name);
+        target.getObfuscated().convention(source.getObfuscated());
+        target.getStrict().convention(source.getStrict());
+        target.getCopyRuntime().convention(source.getCopyRuntime());
+        target.getDisassembly().convention(source.getDisassembly());
+        target.getDebugInfoLocation().convention(source.getDebugInfoLocation());
+        target.getDebugInfoLevel().convention(source.getDebugInfoLevel());
+        target.getSourceMap().convention(source.getSourceMap());
+        target.getSourceFilePolicy().convention(source.getSourceFilePolicy());
+        target.getModularRuntime().convention(source.getModularRuntime());
+        target.getMinDirectBuffersSize().convention(source.getMinDirectBuffersSize());
+        target.getMaxDirectBuffersSize().convention(source.getMaxDirectBuffersSize());
+        target.getImportedWasmMemory().convention(source.getImportedWasmMemory());
+        target.getSharedBuffer().convention(source.getSharedBuffer());
+        target.getEmscripten().getEnabled().convention(source.getEmscripten().getEnabled());
+        target.getEmscripten().getCompilerArgs().convention(source.getEmscripten().getCompilerArgs());
+        target.getEmscripten().getExportedFunctions().convention(source.getEmscripten().getExportedFunctions());
+        inheritDevServer(target.getDevServer(), source.getDevServer());
+    }
+
+    private static void inheritC(TeaVMCConfiguration target, TeaVMCConfiguration source, String name) {
+        inheritConfiguration(target, source);
+        target.getRelativePathInOutputDir().convention(source.getRelativePathInOutputDir().map(p -> p + "-" + name));
+        target.getMinHeapSize().convention(source.getMinHeapSize());
+        target.getMaxHeapSize().convention(source.getMaxHeapSize());
+        target.getHeapDump().convention(source.getHeapDump());
+        target.getShortFileNames().convention(source.getShortFileNames());
+        target.getObfuscated().convention(source.getObfuscated());
+    }
+
+    private static void inheritWeb(TeaVMWebConfiguration target, TeaVMWebConfiguration source, String name) {
+        inheritConfiguration(target, source);
+        target.getRelativePathInOutputDir().convention(source.getRelativePathInOutputDir());
+        target.getAddedToWebApp().convention(source.getAddedToWebApp());
+        target.getTargetFileName().convention(source.getTargetFileName().map(fileName -> {
+            var dot = fileName.lastIndexOf('.');
+            return dot > 0
+                    ? fileName.substring(0, dot) + "-" + name + fileName.substring(dot)
+                    : fileName + "-" + name;
+        }));
+    }
+
+    private static void inheritConfiguration(TeaVMConfiguration target, TeaVMConfiguration source) {
+        inherit(target, source);
+        target.getOptimization().convention(source.getOptimization());
+        target.getPreservedClasses().addAll(source.getPreservedClasses());
+        target.getSkip().convention(source.getSkip());
+    }
+
+    private static void inheritDevServer(TeaVMDevServerConfiguration target, TeaVMDevServerConfiguration source) {
+        target.getAutoReload().convention(source.getAutoReload());
+        target.getPort().convention(source.getPort());
+        target.getProxyUrl().convention(source.getProxyUrl());
+        target.getProxyPath().convention(source.getProxyPath());
+        target.getStaticDirs().from(source.getStaticDirs());
+        target.getStaticServePath().convention(source.getStaticServePath());
+        target.getResourceRoots().addAll(source.getResourceRoots());
+        target.getResourceServePath().convention(source.getResourceServePath());
+        target.getProcessMemory().convention(source.getProcessMemory());
+    }
+
+    abstract static class NamedJSConfiguration implements TeaVMJSConfiguration, Named {
+        private final String name;
+
+        @Inject
+        public NamedJSConfiguration(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+    }
+
+    abstract static class NamedWasmGCConfiguration implements TeaVMWasmGCConfiguration, Named {
+        private final String name;
+
+        @Inject
+        public NamedWasmGCConfiguration(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+    }
+
+    abstract static class NamedCConfiguration implements TeaVMCConfiguration, Named {
+        private final String name;
+
+        @Inject
+        public NamedCConfiguration(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
     }
 }

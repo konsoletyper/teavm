@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.inject.Inject;
+import org.gradle.api.Named;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
@@ -38,13 +39,18 @@ import org.gradle.api.file.SourceDirectorySet;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.plugins.WarPlugin;
+import org.gradle.api.provider.ListProperty;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.SourceSetContainer;
+import org.gradle.api.tasks.TaskProvider;
 import org.gradle.api.tasks.bundling.War;
 import org.teavm.gradle.api.DevServerTargetType;
+import org.teavm.gradle.api.TeaVMCConfiguration;
 import org.teavm.gradle.api.TeaVMConfiguration;
 import org.teavm.gradle.api.TeaVMDevServerConfiguration;
 import org.teavm.gradle.api.TeaVMExtension;
+import org.teavm.gradle.api.TeaVMJSConfiguration;
+import org.teavm.gradle.api.TeaVMWasmGCConfiguration;
 import org.teavm.gradle.api.TeaVMWebConfiguration;
 import org.teavm.gradle.config.ArtifactCoordinates;
 import org.teavm.gradle.tasks.CopyEmscriptenStubTask;
@@ -131,43 +137,68 @@ public class TeaVMPlugin implements Plugin<Project> {
                 project.getDependencies().create(ArtifactCoordinates.TOOLS));
         var cliConfig = project.getConfigurations().detachedConfiguration(
                 project.getDependencies().create(ArtifactCoordinates.DEV_SERVER_RUNNER));
-        registerJsTask(project, compilerConfig);
-        registerJsDevServerTasks(project, cliConfig);
-        registerWasmGCTask(project, compilerConfig);
-        registerCTask(project, compilerConfig);
-    }
-
-    private void registerJsTask(Project project, Configuration configuration) {
-        var extension = project.getExtensions().getByType(TeaVMExtension.class);
-        project.getTasks().register(JS_TASK_NAME, GenerateJavaScriptTask.class, task -> {
-            var js = extension.getJs();
-            applyToTask(js, task, configuration);
-            task.getObfuscated().convention(js.getObfuscated());
-            task.getModuleType().convention(js.getModuleType());
-            task.getSourceMap().convention(js.getSourceMap());
-            task.getTargetFileName().convention(js.getTargetFileName());
-            task.getStrict().convention(js.getStrict());
-            task.getEntryPointName().convention(js.getEntryPointName());
-            task.getSourceFilePolicy().convention(js.getSourceFilePolicy());
-            task.getMaxTopLevelNames().convention(js.getMaxTopLevelNames());
-
-            setupSources(task.getSourceFiles(), project);
-        });
-    }
-
-    private void registerJsDevServerTasks(Project project, Configuration configuration) {
         var extension = project.getExtensions().getByType(TeaVMExtension.class);
         var allProjects = new HashSet<String>();
         collectProjects(project.getRootProject(), allProjects);
-        project.getTasks().register(JS_DEV_SERVER_TASK_NAME, DevServerTask.class, task -> {
-            var js = extension.getJs();
+
+        registerJsTasks(project, "", extension.getJs(), compilerConfig, cliConfig, allProjects);
+        extension.getJsBuilds().all(js -> registerJsTasks(project, buildName(js), js, compilerConfig, cliConfig,
+                allProjects));
+
+        var wasmGCContext = new WasmGCContext(project);
+        registerWasmGCTasks(project, wasmGCContext, "", extension.getWasmGC(), compilerConfig, cliConfig,
+                allProjects);
+        extension.getWasmGCBuilds().all(wasmGC -> registerWasmGCTasks(project, wasmGCContext, buildName(wasmGC),
+                wasmGC, compilerConfig, cliConfig, allProjects));
+
+        registerCTask(project, "", extension.getC(), compilerConfig);
+        extension.getCBuilds().all(c -> registerCTask(project, buildName(c), c, compilerConfig));
+
+        project.getTasks().register(STOP_DEV_SERVER_TASK_NAME, StopJavaScriptDevServerTask.class, task -> {
+            task.setGroup(TASK_GROUP);
+            task.getAllProjectPaths().addAll(allProjects);
+            task.getProjectPath().set(project.getPath());
+        });
+    }
+
+    private static String buildName(Object configuration) {
+        return ((Named) configuration).getName();
+    }
+
+    static String taskName(String verb, String buildName, String target) {
+        var result = verb + capitalize(buildName) + target;
+        return Character.toLowerCase(result.charAt(0)) + result.substring(1);
+    }
+
+    private static String capitalize(String s) {
+        return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private void registerJsTasks(Project project, String buildName, TeaVMJSConfiguration js,
+            Configuration configuration, Configuration cliConfiguration, Set<String> allProjects) {
+        project.getTasks().register(taskName("generate", buildName, "JavaScript"), GenerateJavaScriptTask.class,
+                task -> {
+                    applyToTask(js, task, configuration);
+                    task.getObfuscated().convention(js.getObfuscated());
+                    task.getModuleType().convention(js.getModuleType());
+                    task.getSourceMap().convention(js.getSourceMap());
+                    task.getTargetFileName().convention(js.getTargetFileName());
+                    task.getStrict().convention(js.getStrict());
+                    task.getEntryPointName().convention(js.getEntryPointName());
+                    task.getSourceFilePolicy().convention(js.getSourceFilePolicy());
+                    task.getMaxTopLevelNames().convention(js.getMaxTopLevelNames());
+
+                    setupSources(task.getSourceFiles(), project);
+                });
+
+        project.getTasks().register(taskName("", buildName, "JavaScriptDevServer"), DevServerTask.class, task -> {
             task.setGroup(TASK_GROUP);
             task.getAllProjectPaths().addAll(allProjects);
             task.getProjectPath().set(project.getPath());
             task.getTargetType().set(DevServerTargetType.JS);
             applyCommonDevServerProperties(task, js, js.getDevServer());
             task.getJsModuleType().convention(js.getModuleType());
-            task.getServerClasspath().from(configuration);
+            task.getServerClasspath().from(cliConfiguration);
             task.getStackDeobfuscated().convention(js.getDevServer().getStackDeobfuscated());
             task.getIndicator().convention(js.getDevServer().getIndicator());
 
@@ -178,32 +209,6 @@ public class TeaVMPlugin implements Plugin<Project> {
             }
 
             setupSources(task.getSourceFiles(), project);
-        });
-
-        project.getTasks().register(WASM_GC_DEV_SERVER_TASK_NAME, DevServerTask.class, task -> {
-            var wasmGC = extension.getWasmGC();
-            task.setGroup(TASK_GROUP);
-            task.getAllProjectPaths().addAll(allProjects);
-            task.getProjectPath().set(project.getPath());
-            task.getTargetType().set(DevServerTargetType.WASM_GC);
-            applyCommonDevServerProperties(task, wasmGC, wasmGC.getDevServer());
-            task.getWasmSharedBuffer().convention(wasmGC.getSharedBuffer());
-            task.getWasmModularRuntime().convention(wasmGC.getModularRuntime());
-            task.getServerClasspath().from(configuration);
-
-            var sourceSets = project.getExtensions().findByType(SourceSetContainer.class);
-            if (sourceSets != null) {
-                task.getClasspath().from(sourceSets.getByName(SourceSet.MAIN_SOURCE_SET_NAME).getOutput());
-                task.getClasspath().from(sourceSets.getByName(SOURCE_SET_NAME).getOutput());
-            }
-
-            setupSources(task.getSourceFiles(), project);
-        });
-
-        project.getTasks().register(STOP_DEV_SERVER_TASK_NAME, StopJavaScriptDevServerTask.class, task -> {
-            task.setGroup(TASK_GROUP);
-            task.getAllProjectPaths().addAll(allProjects);
-            task.getProjectPath().set(project.getPath());
         });
     }
 
@@ -246,112 +251,137 @@ public class TeaVMPlugin implements Plugin<Project> {
         }
     }
 
-    private void registerWasmGCTask(Project project, Configuration configuration) {
-        var sourceSets = project.getExtensions().findByType(SourceSetContainer.class);
-        var extension = project.getExtensions().getByType(TeaVMExtension.class);
-        var emscriptenEnabled = extension.getWasmGC().getEmscripten().getEnabled();
+    private static class WasmGCContext {
+        final SourceDirectorySet cppSourceSet;
+        final ListProperty<Boolean> emscriptenEnabledFlags;
+        final TaskProvider<CopyEmscriptenStubTask> emscriptenStubTask;
 
-        var cppSourceSet = project.getObjects().sourceDirectorySet("emcc", "Emscripten input files");
-        sourceSets.all(sourceSet -> {
-            sourceSet.getExtensions().add("emcc", cppSourceSet);
-            cppSourceSet.srcDir("src/" + sourceSet.getName() + "/emcc");
-        });
+        WasmGCContext(Project project) {
+            var sourceSets = project.getExtensions().getByType(SourceSetContainer.class);
+            cppSourceSet = project.getObjects().sourceDirectorySet("emcc", "Emscripten input files");
+            sourceSets.all(sourceSet -> {
+                sourceSet.getExtensions().add("emcc", cppSourceSet);
+                cppSourceSet.srcDir("src/" + sourceSet.getName() + "/emcc");
+            });
 
-        var genTask = project.getTasks().register(WASM_GC_TASK_NAME, GenerateWasmGCTask.class, task -> {
-            var wasmGC = extension.getWasmGC();
-            applyToTask(wasmGC, task, configuration);
-            task.getTargetFileName().convention(wasmGC.getTargetFileName());
-            task.getObfuscated().convention(wasmGC.getObfuscated());
-            task.getStrict().convention(wasmGC.getStrict());
-            task.getSourceMap().convention(wasmGC.getSourceMap());
-            task.getSourceFilePolicy().convention(wasmGC.getSourceFilePolicy());
-            task.getMinDirectBuffersSize().convention(wasmGC.getMinDirectBuffersSize());
-            task.getSharedBuffer().convention(wasmGC.getSharedBuffer());
-            task.getDebugInfoLocation().convention(wasmGC.getDebugInfoLocation());
-            task.getPreservedClasses().addAll(emscriptenEnabled
-                    .map(enabled -> enabled ? List.of("org.teavm.runtime.heap.Heap") : Collections.emptyList()));
-            setupSources(task.getSourceFiles(), project);
-        }).get();
+            emscriptenEnabledFlags = project.getObjects().listProperty(Boolean.class);
+            var emscriptenExtDir = project.getLayout().getBuildDirectory().dir("generated/emscripten/stub");
+            var flags = emscriptenEnabledFlags;
+            emscriptenStubTask = project.getTasks().register(WASM_GC_EMSCRIPTEN_STUB_TASK_NAME,
+                    CopyEmscriptenStubTask.class, task -> {
+                        task.setGroup(TASK_GROUP);
+                        task.onlyIf(t -> flags.get().contains(true));
+                        task.getOutputFile().convention(emscriptenExtDir.map(x -> x.file("teavm-imports.c")));
+                    });
+        }
+    }
 
-        var copyRuntime = extension.getWasmGC().getCopyRuntime();
-        var copyRuntimeTask = project.getTasks().register(WASM_GC_COPY_RUNTIME_TASK_NAME, CopyWasmGCRuntimeTask.class,
-                task -> {
-                    task.setGroup(TASK_GROUP);
-                    task.onlyIf(t -> copyRuntime.getOrElse(false));
-                    var fileName = extension.getWasmGC().getTargetFileName().map(x -> x + "-runtime.js");
-                    task.getOutputFile().convention(extension.getWasmGC().getOutputDir()
-                            .flatMap(d -> d.dir(extension.getWasmGC().getRelativePathInOutputDir()))
-                            .flatMap(d -> d.file(fileName)));
-                    task.getDeobfuscator().convention(extension.getWasmGC().getDebugInformation());
-                    var deobfuscatorFileName = extension.getWasmGC().getTargetFileName()
-                            .map(x -> x + "-deobfuscator.wasm");
-                    task.getDeobfuscatorOutputFile().convention(extension.getWasmGC().getOutputDir()
-                            .flatMap(d -> d.dir(extension.getWasmGC().getRelativePathInOutputDir()))
-                            .flatMap(d -> d.file(deobfuscatorFileName)));
-                    task.getModular().convention(extension.getWasmGC().getModularRuntime());
-                    task.getObfuscated().convention(extension.getWasmGC().getObfuscated());
+    private void registerWasmGCTasks(Project project, WasmGCContext context, String buildName,
+            TeaVMWasmGCConfiguration wasmGC, Configuration configuration, Configuration cliConfiguration,
+            Set<String> allProjects) {
+        var sourceSets = project.getExtensions().getByType(SourceSetContainer.class);
+        var emscriptenEnabled = wasmGC.getEmscripten().getEnabled();
+        context.emscriptenEnabledFlags.add(emscriptenEnabled);
+
+        var genTask = project.getTasks().register(taskName("generate", buildName, "WasmGC"),
+                GenerateWasmGCTask.class, task -> {
+                    applyToTask(wasmGC, task, configuration);
+                    task.getTargetFileName().convention(wasmGC.getTargetFileName());
+                    task.getObfuscated().convention(wasmGC.getObfuscated());
+                    task.getStrict().convention(wasmGC.getStrict());
+                    task.getSourceMap().convention(wasmGC.getSourceMap());
+                    task.getSourceFilePolicy().convention(wasmGC.getSourceFilePolicy());
+                    task.getMinDirectBuffersSize().convention(wasmGC.getMinDirectBuffersSize());
+                    task.getSharedBuffer().convention(wasmGC.getSharedBuffer());
+                    task.getDebugInfoLocation().convention(wasmGC.getDebugInfoLocation());
+                    task.getPreservedClasses().addAll(emscriptenEnabled.map(enabled -> enabled
+                            ? List.of("org.teavm.runtime.heap.Heap")
+                            : Collections.emptyList()));
+                    setupSources(task.getSourceFiles(), project);
                 });
 
-        var disassembly = extension.getWasmGC().getDisassembly();
-        var disasmTask = project.getTasks().register(WASM_GC_DISASSEMBLY_TASK_NAME, DisasmWebAssemblyTask.class,
-                task -> {
+        var targetDir = wasmGC.getOutputDir().flatMap(d -> d.dir(wasmGC.getRelativePathInOutputDir()));
+
+        var copyRuntime = wasmGC.getCopyRuntime();
+        var copyRuntimeTask = project.getTasks().register(taskName("copy", buildName, "WasmGCRuntime"),
+                CopyWasmGCRuntimeTask.class, task -> {
+                    task.setGroup(TASK_GROUP);
+                    task.onlyIf(t -> copyRuntime.getOrElse(false));
+                    var fileName = wasmGC.getTargetFileName().map(x -> x + "-runtime.js");
+                    task.getOutputFile().convention(targetDir.flatMap(d -> d.file(fileName)));
+                    task.getDeobfuscator().convention(wasmGC.getDebugInformation());
+                    var deobfuscatorFileName = wasmGC.getTargetFileName().map(x -> x + "-deobfuscator.wasm");
+                    task.getDeobfuscatorOutputFile().convention(targetDir.flatMap(d -> d.file(deobfuscatorFileName)));
+                    task.getModular().convention(wasmGC.getModularRuntime());
+                    task.getObfuscated().convention(wasmGC.getObfuscated());
+                });
+
+        var disassembly = wasmGC.getDisassembly();
+        var disasmTask = project.getTasks().register(taskName("disasm", buildName, "WasmGC"),
+                DisasmWebAssemblyTask.class, task -> {
                     task.setGroup(TASK_GROUP);
                     task.dependsOn(genTask);
                     task.onlyIf(t -> disassembly.getOrElse(false));
                     task.getHtml().set(true);
-                    task.getInputFile().convention(project.getLayout().dir(genTask.getOutputDir())
-                            .flatMap(x -> x.file(genTask.getTargetFileName())));
-                    var fileName = extension.getWasmGC().getTargetFileName().map(x -> {
+                    var gen = genTask.get();
+                    task.getInputFile().convention(project.getLayout().dir(gen.getOutputDir())
+                            .flatMap(x -> x.file(gen.getTargetFileName())));
+                    var fileName = wasmGC.getTargetFileName().map(x -> {
                         if (x.endsWith(".wasm")) {
                             x = x.substring(0, x.length() - 5);
                         }
                         return x + ".wast.html";
                     });
-                    task.getOutputFile().convention(project.getLayout().dir(genTask.getOutputDir())
+                    task.getOutputFile().convention(project.getLayout().dir(gen.getOutputDir())
                             .flatMap(d -> d.file(fileName)));
                 });
 
-        var emscriptenExtDir = project.getLayout().getBuildDirectory().dir("generated/emscripten/stub");
-        var emscriptenStubTask = project.getTasks().register(WASM_GC_EMSCRIPTEN_STUB_TASK_NAME,
-                CopyEmscriptenStubTask.class, task -> {
+        var extension = project.getExtensions().getByType(TeaVMExtension.class);
+        var emscriptenTask = project.getTasks().register(taskName("emscripten", buildName, "WasmGC"),
+                EmscriptenTask.class, task -> {
                     task.setGroup(TASK_GROUP);
                     task.onlyIf(t -> emscriptenEnabled.getOrElse(false));
-                    task.getOutputFile().convention(emscriptenExtDir.map(x -> x.file("teavm-imports.c")));
+                    task.getInputFiles().from(context.emscriptenStubTask);
+                    task.getEmscriptenDir().convention(extension.property("emscripten-location"));
+                    task.getCompilerArgs().convention(wasmGC.getEmscripten().getCompilerArgs());
+                    task.getExportedFunctions().convention(wasmGC.getEmscripten().getExportedFunctions());
+                    task.getOutputDir().convention(targetDir);
+                    task.getOutputName().convention(wasmGC.getTargetFileName().map(x -> x + "-native.js"));
+                    task.getInputFiles().from(project.provider(() -> {
+                        var dirSet = (SourceDirectorySet) sourceSets.getByName(SOURCE_SET_NAME).getExtensions()
+                                .getByName("emcc");
+                        return dirSet.getAsFileTree()
+                                .filter(f -> f.isFile())
+                                .filter(f -> f.getName().endsWith(".c") || f.getName().endsWith(".cpp")
+                                        || f.getName().endsWith(".C") || f.getName().endsWith(".cc")
+                                        || f.getName().endsWith(".cxx") || f.getName().endsWith(".c++"))
+                                .getFiles();
+                    }));
                 });
 
-        var emscriptenTask = project.getTasks().register(WASM_GC_EMSCRIPTEN_TASK_NAME, EmscriptenTask.class, task -> {
-            task.setGroup(TASK_GROUP);
-            task.onlyIf(t -> emscriptenEnabled.getOrElse(false));
-            task.getInputFiles().from(emscriptenStubTask);
-            task.getEmscriptenDir().convention(extension.property("emscripten-location"));
-            task.getCompilerArgs().convention(extension.getWasmGC().getEmscripten().getCompilerArgs());
-            task.getExportedFunctions().convention(extension.getWasmGC().getEmscripten().getExportedFunctions());
-            task.getOutputDir().convention(extension.getWasmGC().getOutputDir()
-                    .zip(extension.getWasmGC().getRelativePathInOutputDir(),
-                            (outputDir, relativePath) -> outputDir.dir(relativePath)));
-            task.getOutputName().convention(extension.getWasmGC().getTargetFileName().map(x -> x + "-native.js"));
-            task.getInputFiles().from(project.provider(() -> {
-                var dirSet = (SourceDirectorySet) sourceSets.getByName(SOURCE_SET_NAME).getExtensions()
-                        .getByName("emcc");
-                return dirSet.getAsFileTree()
-                        .filter(f -> f.isFile())
-                        .filter(f -> f.getName().endsWith(".c") || f.getName().endsWith(".cpp")
-                                || f.getName().endsWith(".C") || f.getName().endsWith(".cc")
-                                || f.getName().endsWith(".cxx") || f.getName().endsWith(".c++"))
-                        .getFiles();
-            }));
-        });
-
-        project.getTasks().register(BUILD_WASM_GC_TASK_NAME, task -> {
+        project.getTasks().register(taskName("build", buildName, "WasmGC"), task -> {
             task.setGroup(TASK_GROUP);
             task.dependsOn(genTask, copyRuntimeTask, disasmTask, emscriptenTask);
         });
+
+        project.getTasks().register(taskName("", buildName, "WasmGCDevServer"), DevServerTask.class, task -> {
+            task.setGroup(TASK_GROUP);
+            task.getAllProjectPaths().addAll(allProjects);
+            task.getProjectPath().set(project.getPath());
+            task.getTargetType().set(DevServerTargetType.WASM_GC);
+            applyCommonDevServerProperties(task, wasmGC, wasmGC.getDevServer());
+            task.getWasmSharedBuffer().convention(wasmGC.getSharedBuffer());
+            task.getWasmModularRuntime().convention(wasmGC.getModularRuntime());
+            task.getServerClasspath().from(cliConfiguration);
+            task.getClasspath().from(sourceSets.getByName(SourceSet.MAIN_SOURCE_SET_NAME).getOutput());
+            task.getClasspath().from(sourceSets.getByName(SOURCE_SET_NAME).getOutput());
+            setupSources(task.getSourceFiles(), project);
+        });
     }
 
-    private void registerCTask(Project project, Configuration configuration) {
-        var extension = project.getExtensions().getByType(TeaVMExtension.class);
-        project.getTasks().register(C_TASK_NAME, GenerateCTask.class, task -> {
-            var c = extension.getC();
+    private void registerCTask(Project project, String buildName, TeaVMCConfiguration c,
+            Configuration configuration) {
+        project.getTasks().register(taskName("generate", buildName, "C"), GenerateCTask.class, task -> {
             applyToTask(c, task, configuration);
             task.getMinHeapSize().convention(c.getMinHeapSize());
             task.getMaxHeapSize().convention(c.getMaxHeapSize());
@@ -375,29 +405,30 @@ public class TeaVMPlugin implements Plugin<Project> {
 
         project.getTasks().withType(War.class).configureEach(task -> {
             if (task.getName().equals(WarPlugin.WAR_TASK_NAME)) {
-                var jsAddedToWebApp = extension.getJs().getAddedToWebApp().get();
-                var wasmGCAddedToWebApp = extension.getWasmGC().getAddedToWebApp().get();
-                if (jsAddedToWebApp) {
-                    task.dependsOn(project.getTasks().named(JS_TASK_NAME));
-                    var outDir = extension.getJs().getOutputDir();
-                    var relPath = extension.getJs().getRelativePathInOutputDir();
-                    task.with(project.copySpec(spec -> {
-                        spec.into(relPath);
-                        spec.from(project.files(outDir.map(dir -> new File(dir.getAsFile(), relPath.get()))));
-                        spec.setDuplicatesStrategy(DuplicatesStrategy.EXCLUDE);
-                    }));
+                addToWar(project, task, extension.getJs(), JS_TASK_NAME);
+                for (var js : extension.getJsBuilds()) {
+                    addToWar(project, task, js, taskName("generate", buildName(js), "JavaScript"));
                 }
-                if (wasmGCAddedToWebApp) {
-                    task.dependsOn(project.getTasks().named(BUILD_WASM_GC_TASK_NAME));
-                    var outDir = extension.getWasmGC().getOutputDir();
-                    var relPath = extension.getWasmGC().getRelativePathInOutputDir();
-                    task.with(project.copySpec(spec -> {
-                        spec.into(relPath);
-                        spec.from(project.files(outDir.map(dir -> new File(dir.getAsFile(), relPath.get()))));
-                    }));
+                addToWar(project, task, extension.getWasmGC(), BUILD_WASM_GC_TASK_NAME);
+                for (var wasmGC : extension.getWasmGCBuilds()) {
+                    addToWar(project, task, wasmGC, taskName("build", buildName(wasmGC), "WasmGC"));
                 }
             }
         });
+    }
+
+    private static void addToWar(Project project, War task, TeaVMWebConfiguration configuration, String taskName) {
+        if (!configuration.getAddedToWebApp().get()) {
+            return;
+        }
+        task.dependsOn(project.getTasks().named(taskName));
+        var outDir = configuration.getOutputDir();
+        var relPath = configuration.getRelativePathInOutputDir();
+        task.with(project.copySpec(spec -> {
+            spec.into(relPath);
+            spec.from(project.files(outDir.map(dir -> new File(dir.getAsFile(), relPath.get()))));
+            spec.setDuplicatesStrategy(DuplicatesStrategy.EXCLUDE);
+        }));
     }
 
     private void applyToTask(TeaVMConfiguration configuration, TeaVMTask task, Configuration toolsConfiguration) {

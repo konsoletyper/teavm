@@ -18,6 +18,7 @@ package org.teavm.gradle.api;
 import groovy.lang.Closure;
 import groovy.lang.DelegatesTo;
 import org.gradle.api.Action;
+import org.gradle.api.NamedDomainObjectContainer;
 
 public interface TeaVMExtension extends TeaVMBaseExtension {
     TeaVMJSConfiguration getJs();
@@ -26,17 +27,35 @@ public interface TeaVMExtension extends TeaVMBaseExtension {
 
     void js(@DelegatesTo(TeaVMJSConfiguration.class) Closure<?> action);
 
+    NamedDomainObjectContainer<TeaVMJSConfiguration> getJsBuilds();
+
+    void js(String name, Action<TeaVMJSConfiguration> action);
+
+    void js(String name, @DelegatesTo(TeaVMJSConfiguration.class) Closure<?> action);
+
     TeaVMWasmGCConfiguration getWasmGC();
 
     void wasmGC(Action<TeaVMWasmGCConfiguration> action);
 
     void wasmGC(@DelegatesTo(TeaVMWasmGCConfiguration.class) Closure<?> action);
 
+    NamedDomainObjectContainer<TeaVMWasmGCConfiguration> getWasmGCBuilds();
+
+    void wasmGC(String name, Action<TeaVMWasmGCConfiguration> action);
+
+    void wasmGC(String name, @DelegatesTo(TeaVMWasmGCConfiguration.class) Closure<?> action);
+
     TeaVMCConfiguration getC();
 
     void c(Action<TeaVMCConfiguration> action);
 
     void c(@DelegatesTo(TeaVMCConfiguration.class) Closure<?> action);
+
+    NamedDomainObjectContainer<TeaVMCConfiguration> getCBuilds();
+
+    void c(String name, Action<TeaVMCConfiguration> action);
+
+    void c(String name, @DelegatesTo(TeaVMCConfiguration.class) Closure<?> action);
 
     TeaVMCommonConfiguration getAll();
 
