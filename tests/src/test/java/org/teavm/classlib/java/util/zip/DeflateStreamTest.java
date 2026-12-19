@@ -16,14 +16,20 @@
 package org.teavm.classlib.java.util.zip;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.teavm.classlib.java.util.zip.ZipTestUtil.readHex;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
 import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+import java.util.zip.Inflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -78,6 +84,48 @@ public class DeflateStreamTest {
         var uncompressed = input.readAllBytes();
         assertEquals(longString, new String(uncompressed, StandardCharsets.UTF_8));
         assertNull(input.getNextEntry());
+    }
+
+    @Test
+    public void emptyWriteToDeflaterStream() throws IOException {
+        var byteArrayOutput = new ByteArrayOutputStream();
+        try (var gzipOutput = new GZIPOutputStream(byteArrayOutput)) {
+            gzipOutput.write("TeaVM ".getBytes(StandardCharsets.UTF_8));
+            gzipOutput.write(new byte[0]);
+            gzipOutput.write(new byte[0]);
+            gzipOutput.write("works".getBytes(StandardCharsets.UTF_8));
+        }
+
+        var input = new GZIPInputStream(new ByteArrayInputStream(byteArrayOutput.toByteArray()));
+        assertEquals("TeaVM works", new String(input.readAllBytes(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void deflateWithoutInputProducesNothing() throws DataFormatException {
+        var deflater = new Deflater();
+        var compressed = new byte[1024];
+        var compressedSize = 0;
+        deflater.setInput(longString.getBytes(StandardCharsets.UTF_8));
+        // All input is consumed, but not all of it is written until finish(); the calls
+        // after that have nothing to do
+        compressedSize += deflater.deflate(compressed, compressedSize, compressed.length - compressedSize);
+        assertEquals(0, deflater.deflate(compressed, compressedSize, compressed.length - compressedSize));
+        assertEquals(0, deflater.deflate(compressed, compressedSize, compressed.length - compressedSize));
+        assertTrue(deflater.needsInput());
+        assertFalse(deflater.finished());
+
+        deflater.finish();
+        while (!deflater.finished()) {
+            compressedSize += deflater.deflate(compressed, compressedSize, compressed.length - compressedSize);
+        }
+        deflater.end();
+
+        var inflater = new Inflater();
+        inflater.setInput(compressed, 0, compressedSize);
+        var uncompressed = new byte[1024];
+        var uncompressedSize = inflater.inflate(uncompressed);
+        inflater.end();
+        assertEquals(longString, new String(uncompressed, 0, uncompressedSize, StandardCharsets.UTF_8));
     }
 
     private static int readFully(InputStream input, byte[] target) throws IOException {
