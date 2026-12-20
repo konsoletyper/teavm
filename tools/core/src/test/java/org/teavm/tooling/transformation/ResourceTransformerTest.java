@@ -72,6 +72,25 @@ public class ResourceTransformerTest {
         assertFalse("Generated code should not contain transformed constant", output.contains(REPLACEMENT));
     }
 
+    @Test
+    public void synthesizesClassInIncrementalBuild() throws Exception {
+        var cacheDirectory = temporaryFolder.newFolder("cache");
+        var classLoader = createClassLoaderWithTransformer(SynthesizingResourceTransformer.class);
+        for (var i = 0; i < 2; ++i) {
+            var tool = new TeaVMTool();
+            tool.setTargetType(TeaVMTargetType.JAVASCRIPT);
+            tool.setObfuscated(false);
+            tool.setMainClass(SynthesizingTestApplication.class.getName());
+            tool.setTargetDirectory(temporaryFolder.newFolder("target" + i));
+            tool.setClassLoader(classLoader);
+            tool.setIncremental(true);
+            tool.setCacheDirectory(cacheDirectory);
+            var output = build(tool);
+            assertTrue("Build " + i + " should contain constant from synthesized class",
+                    output.contains(SynthesizingResourceTransformer.GENERATED_MARKER));
+        }
+    }
+
     private TeaVMTool createTool(boolean registerTransformer) throws IOException {
         var tool = new TeaVMTool();
         tool.setTargetType(TeaVMTargetType.JAVASCRIPT);
@@ -79,17 +98,18 @@ public class ResourceTransformerTest {
         tool.setMainClass(ResourceTransformerTestApplication.class.getName());
         tool.setTargetDirectory(temporaryFolder.newFolder("target"));
         if (registerTransformer) {
-            tool.setClassLoader(createClassLoaderWithTransformer());
+            tool.setClassLoader(createClassLoaderWithTransformer(TestResourceTransformer.class));
         }
         return tool;
     }
 
-    private ClassLoader createClassLoaderWithTransformer() throws IOException {
+    private ClassLoader createClassLoaderWithTransformer(Class<? extends ResourceTransformer> transformer)
+            throws IOException {
         var root = temporaryFolder.newFolder("services");
         var servicesDir = new File(root, "META-INF/services");
         servicesDir.mkdirs();
         Files.writeString(new File(servicesDir, ResourceTransformer.class.getName()).toPath(),
-                TestResourceTransformer.class.getName() + "\n", StandardCharsets.UTF_8);
+                transformer.getName() + "\n", StandardCharsets.UTF_8);
         return new URLClassLoader(new URL[] { root.toURI().toURL() }, getClass().getClassLoader());
     }
 

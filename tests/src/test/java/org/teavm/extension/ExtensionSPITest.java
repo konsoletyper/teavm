@@ -32,4 +32,9 @@ public class ExtensionSPITest {
     public void resourceTransformerApplied() {
         assertEquals("teavm-patched--value", TransformedGreeter.greet());
     }
+
+    @Test
+    public void resourceTransformerSynthesizesClass() {
+        assertEquals("generated-value", SynthesizingGreeter.greet());
+    }
 }

@@ -43,4 +43,16 @@ public interface ResourceTransformerEnvironment {
     ClassLoader classLoader();
 
     String property(String name);
+
+    /**
+     * <p>Adds a new resource, for example, a class file, which is not available on the class path.
+     * Submitted resource goes through all transformers, like any other resource.</p>
+     *
+     * <p>Resource only becomes available after the transformer that submits it runs, so it's only safe
+     * to reference submitted resources from the resource that is being transformed.</p>
+     *
+     * @param name resource name, for example, {@code com/example/Foo$Generated.class}.
+     * @throws IllegalArgumentException if resource with the given name already exists.
+     */
+    void submitResource(String name, byte[] data);
 }

@@ -20,17 +20,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
-import org.teavm.extension.bridge.BridgeResourceHost;
 import org.teavm.extension.bridge.BridgeResourceTransformer;
+import org.teavm.extension.bridge.BridgeResourceTransformerHost;
 import org.teavm.extension.resource.Resource;
 import org.teavm.extension.spi.transformation.ResourceTransformer;
 import org.teavm.extension.spi.transformation.ResourceTransformerEnvironment;
 
 class GuestResourceTransformer implements BridgeResourceTransformer, ResourceTransformerEnvironment {
-    private final BridgeResourceHost host;
+    private final BridgeResourceTransformerHost host;
     private final List<ResourceTransformer> transformers;
 
-    GuestResourceTransformer(BridgeResourceHost host, List<ResourceTransformer> transformers) {
+    GuestResourceTransformer(BridgeResourceTransformerHost host, List<ResourceTransformer> transformers) {
         this.host = host;
         this.transformers = transformers;
     }
@@ -67,5 +67,10 @@ class GuestResourceTransformer implements BridgeResourceTransformer, ResourceTra
     @Override
     public String property(String name) {
         return host.property(name);
+    }
+
+    @Override
+    public void submitResource(String name, byte[] data) {
+        host.submitResource(name, data);
     }
 }

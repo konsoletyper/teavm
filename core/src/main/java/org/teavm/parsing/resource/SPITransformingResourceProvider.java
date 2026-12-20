@@ -21,10 +21,12 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -37,7 +39,9 @@ public class SPITransformingResourceProvider implements ResourceProvider {
     private ClassLoader classLoader;
     private List<ResourceTransformer> transformers;
     private Map<String, List<Resource>> cache = new HashMap<>();
+    private Map<String, SubmittedResource> submittedResources = new LinkedHashMap<>();
     private Properties properties;
+    private String currentResourceName;
 
     public SPITransformingResourceProvider(ResourceProvider underlying, ClassLoader classLoader,
             List<ResourceTransformer> transformers, Properties properties) {
@@ -76,6 +80,46 @@ public class SPITransformingResourceProvider implements ResourceProvider {
         return list.iterator();
     }
 
+    public Collection<SubmittedResource> getSubmittedResources() {
+        return List.copyOf(submittedResources.values());
+    }
+
+    public void restoreSubmittedResources(Collection<SubmittedResource> resources) {
+        for (var resource : resources) {
+            addSubmittedResource(resource);
+        }
+    }
+
+    private void submitResource(String name, byte[] data) {
+        var existing = submittedResources.get(name);
+        if (existing != null) {
+            if (Arrays.equals(existing.data, data)) {
+                return;
+            }
+            throw new IllegalArgumentException("Resource " + name + " was already submitted with different content");
+        }
+        if (underlying.getResources(name).hasNext()) {
+            throw new IllegalArgumentException("Resource " + name + " already exists");
+        }
+        addSubmittedResource(new SubmittedResource(name, currentResourceName, data.clone()));
+    }
+
+    private void addSubmittedResource(SubmittedResource resource) {
+        submittedResources.put(resource.name, resource);
+        var rawResource = new Resource() {
+            @Override
+            public InputStream open() {
+                return new ByteArrayInputStream(resource.data);
+            }
+
+            @Override
+            public Date getModificationDate() {
+                return null;
+            }
+        };
+        cache.put(resource.name, List.of(new ResourceImpl(rawResource, resource.name)));
+    }
+
     @Override
     public void close() {
         underlying.close();
@@ -84,6 +128,11 @@ public class SPITransformingResourceProvider implements ResourceProvider {
     private ResourceTransformerEnvironment env = new ResourceTransformerEnvironment() {
         @Override
         public Iterator<org.teavm.extension.resource.Resource> resources(String name) {
+            var submitted = submittedResources.get(name);
+            if (submitted != null) {
+                return List.<org.teavm.extension.resource.Resource>of(
+                        () -> new ByteArrayInputStream(submitted.data)).iterator();
+            }
             var underlyingIter = underlying.getResources(name);
             return new Iterator<>() {
                 @Override
@@ -108,13 +157,24 @@ public class SPITransformingResourceProvider implements ResourceProvider {
         public String property(String name) {
             return properties.getProperty(name);
         }
+
+        @Override
+        public void submitResource(String name, byte[] data) {
+            SPITransformingResourceProvider.this.submitResource(name, data);
+        }
     };
+
+    /**
+     * @param origin name of the resource which transformation produced this resource
+     */
+    public record SubmittedResource(String name, String origin, byte[] data) {
+    }
 
     private class ResourceImpl implements Resource, org.teavm.extension.resource.Resource {
         private Resource underlying;
         private String name;
+        private boolean transformed;
         private byte[] data;
-        private boolean dataNotChanged;
 
         ResourceImpl(Resource underlying, String name) {
             this.underlying = underlying;
@@ -123,35 +183,41 @@ public class SPITransformingResourceProvider implements ResourceProvider {
 
         @Override
         public InputStream open() {
-            if (dataNotChanged) {
-                return underlying.open();
+            transform();
+            return data != null ? new ByteArrayInputStream(data) : underlying.open();
+        }
+
+        private void transform() {
+            if (transformed) {
+                return;
             }
-            if (data == null) {
-                try (var input = underlying.open()) {
-                    var data = input.readAllBytes();
-                    var changed = false;
-                    for (var transformer : transformers) {
-                        var newData = transformer.transform(env, name, data);
-                        if (newData != null && newData != data && !Arrays.equals(newData, data)) {
-                            changed = true;
-                            data = newData;
-                        }
+            var previousResourceName = currentResourceName;
+            currentResourceName = name;
+            try (var input = underlying.open()) {
+                var data = input.readAllBytes();
+                var changed = false;
+                for (var transformer : transformers) {
+                    var newData = transformer.transform(env, name, data);
+                    if (newData != null && newData != data && !Arrays.equals(newData, data)) {
+                        changed = true;
+                        data = newData;
                     }
-                    if (!changed) {
-                        dataNotChanged = true;
-                        return new ByteArrayInputStream(data);
-                    }
-                    this.data = data;
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
                 }
+                if (changed) {
+                    this.data = data;
+                }
+                transformed = true;
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            } finally {
+                currentResourceName = previousResourceName;
             }
-            return new ByteArrayInputStream(data);
         }
 
         @Override
         public Date getModificationDate() {
-            return underlying.getModificationDate();
+            transform();
+            return data != null ? null : underlying.getModificationDate();
         }
     }
 }

@@ -21,8 +21,8 @@ import java.util.ServiceLoader;
 import java.util.function.Predicate;
 import org.teavm.extension.bridge.BridgeGuest;
 import org.teavm.extension.bridge.BridgeHost;
-import org.teavm.extension.bridge.BridgeResourceHost;
 import org.teavm.extension.bridge.BridgeResourceTransformer;
+import org.teavm.extension.bridge.BridgeResourceTransformerHost;
 import org.teavm.extension.bridge.BridgeSubstitutionRule;
 import org.teavm.extension.spi.reflection.ReflectionPolicy;
 import org.teavm.extension.spi.resources.ResourcesPolicy;
@@ -67,7 +67,7 @@ public final class ExtensionGuest {
     }
 
     @JSExport
-    public static BridgeResourceTransformer createResourceTransformer(BridgeResourceHost host) {
+    public static BridgeResourceTransformer createResourceTransformer(BridgeResourceTransformerHost host) {
         var transformers = load(ResourceTransformer.class);
         return !transformers.isEmpty() ? new GuestResourceTransformer(host, transformers) : null;
     }

@@ -17,8 +17,8 @@ package org.teavm.compiler.bootstrap.extension;
 
 import org.teavm.extension.bridge.BridgeGuestModule;
 import org.teavm.extension.bridge.BridgeResource;
-import org.teavm.extension.bridge.BridgeResourceHost;
 import org.teavm.extension.bridge.BridgeResourceTransformer;
+import org.teavm.extension.bridge.BridgeResourceTransformerHost;
 import org.teavm.extension.spi.transformation.ResourceTransformer;
 import org.teavm.extension.spi.transformation.ResourceTransformerEnvironment;
 
@@ -56,7 +56,7 @@ public class GuestResourceTransformer implements ResourceTransformer {
         }
     }
 
-    private class Host implements BridgeResourceHost {
+    private class Host implements BridgeResourceTransformerHost {
         @Override
         public String property(String name) {
             return currentEnv.property(name);
@@ -65,6 +65,11 @@ public class GuestResourceTransformer implements ResourceTransformer {
         @Override
         public BridgeResource[] resources(String name) {
             return HostResource.toArray(currentEnv.resources(name));
+        }
+
+        @Override
+        public void submitResource(String name, byte[] data) {
+            currentEnv.submitResource(name, data);
         }
     }
 }

@@ -39,5 +39,5 @@ public interface BridgeGuestModule extends JSObject {
      *
      * @return combined transformer or {@code null} if there are no transformers.
      */
-    BridgeResourceTransformer createResourceTransformer(BridgeResourceHost host);
+    BridgeResourceTransformer createResourceTransformer(BridgeResourceTransformerHost host);
 }

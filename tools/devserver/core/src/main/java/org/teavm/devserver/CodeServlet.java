@@ -43,6 +43,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -134,6 +135,8 @@ public class CodeServlet extends JettyWebSocketServlet {
     private volatile boolean stopped;
     private FileSystemWatcher watcher;
     private MemoryCachedClassReaderSource classSource;
+    private List<SPITransformingResourceProvider.SubmittedResource> submittedResources = new ArrayList<>();
+    private SPITransformingResourceProvider lastTransformingReader;
     private InMemoryProgramCache programCache;
     private InMemoryMethodNodeCache astCache;
     private int lastReachedClasses;
@@ -335,6 +338,8 @@ public class CodeServlet extends JettyWebSocketServlet {
             astCache.invalidate();
             programCache.invalidate();
             classSource.invalidate();
+            submittedResources.clear();
+            lastTransformingReader = null;
             symbolTable.invalidate();
             fileSymbolTable.invalidate();
         }
@@ -970,6 +975,7 @@ public class CodeServlet extends JettyWebSocketServlet {
                 }
 
                 classSource.evict(staleClasses);
+                classSource.evict(evictSubmittedResources(staleClasses));
                 hasJob = !staleClasses.isEmpty();
             }
             log.info("Build process stopped");
@@ -1021,6 +1027,11 @@ public class CodeServlet extends JettyWebSocketServlet {
         var props = new Properties();
         props.putAll(properties);
         reader = SPITransformingResourceProvider.wrap(classLoader, props, reader);
+        var transformingReader = reader instanceof SPITransformingResourceProvider spi ? spi : null;
+        if (transformingReader != null) {
+            transformingReader.restoreSubmittedResources(syncSubmittedResources());
+            lastTransformingReader = transformingReader;
+        }
         ResourceBytecodeClassHolderSource rawMapper = new ResourceBytecodeClassHolderSource(reader, referenceCache);
         var classPathMapper = new RenamingClassHolderSource(reader, referenceCache,
                 rawMapper, DefaultSubstituteClassNameMapping.createWithSPI(classLoader));
@@ -1090,6 +1101,40 @@ public class CodeServlet extends JettyWebSocketServlet {
 
         postBuild(vm, startTime);
         reader.close();
+    }
+
+    private List<SPITransformingResourceProvider.SubmittedResource> syncSubmittedResources() {
+        if (lastTransformingReader != null) {
+            submittedResources = new ArrayList<>(lastTransformingReader.getSubmittedResources());
+            lastTransformingReader = null;
+        }
+        return submittedResources;
+    }
+
+    private List<String> evictSubmittedResources(List<String> staleClasses) {
+        syncSubmittedResources();
+        var staleResources = new HashSet<String>();
+        for (var className : staleClasses) {
+            staleResources.add(className.replace('.', '/') + ".class");
+        }
+        var evictedClasses = new ArrayList<String>();
+        var changed = true;
+        while (changed) {
+            changed = false;
+            for (var iter = submittedResources.iterator(); iter.hasNext();) {
+                var resource = iter.next();
+                if (resource.origin() != null && staleResources.contains(resource.origin())) {
+                    iter.remove();
+                    staleResources.add(resource.name());
+                    if (resource.name().endsWith(".class")) {
+                        evictedClasses.add(resource.name().substring(0, resource.name().length() - 6)
+                                .replace('/', '.'));
+                    }
+                    changed = true;
+                }
+            }
+        }
+        return evictedClasses;
     }
 
     private void emptyBuild() {
