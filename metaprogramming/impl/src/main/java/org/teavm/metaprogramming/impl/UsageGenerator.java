@@ -80,8 +80,7 @@ class UsageGenerator {
 
         if (model.getClassParameterIndex() >= 0) {
             int index = 1 + model.getClassParameterIndex();
-            methodDep.getVariable(index).getClassValueNode().addConsumer(
-                    type -> emitPermutation(type.getValueType()));
+            methodDep.getVariable(index).addClassLiteralConsumer(this::emitPermutation);
         } else {
             emitPermutation(null);
         }
@@ -90,7 +89,6 @@ class UsageGenerator {
     private MethodDependency installAdditionalDependencies() {
         MethodDependency nameDep = agent.linkMethod(new MethodReference(Class.class, "getName", String.class));
         nameDep.addLocation(location);
-        nameDep.getVariable(0).propagate(agent.getType(ValueType.object(Class.class.getName())));
         nameDep.getThrown().connect(methodDep.getThrown());
         nameDep.use();
 
@@ -98,13 +96,13 @@ class UsageGenerator {
                 boolean.class));
         equalsDep.addLocation(location);
         nameDep.getResult().connect(equalsDep.getVariable(0));
-        equalsDep.getVariable(1).propagate(agent.getType(ValueType.object("java.lang.String")));
+        equalsDep.getVariable(1).propagate(agent.getHeapObjectType("java.lang.String"));
         equalsDep.getThrown().connect(methodDep.getThrown());
         equalsDep.use();
 
         MethodDependency hashCodeDep = agent.linkMethod(new MethodReference(String.class, "hashCode", int.class));
         hashCodeDep.addLocation(location);
-        hashCodeDep.getVariable(0).propagate(agent.getType(ValueType.object("java.lang.String")));
+        hashCodeDep.getVariable(0).propagate(agent.getHeapObjectType("java.lang.String"));
         nameDep.getResult().connect(hashCodeDep.getVariable(0));
         hashCodeDep.getThrown().connect(methodDep.getThrown());
         hashCodeDep.use();
@@ -197,7 +195,7 @@ class UsageGenerator {
         }
 
         if (model.getClassParameterIndex() >= 0) {
-            implMethod.getVariable(model.getClassParameterIndex() + 1).getClassValueNode()
+            implMethod.getVariable(model.getClassParameterIndex() + 1)
                     .connect(nameDependency.getVariable(0));
         }
 

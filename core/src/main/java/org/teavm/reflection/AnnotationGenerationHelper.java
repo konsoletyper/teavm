@@ -33,7 +33,6 @@ import org.teavm.model.ClassReader;
 import org.teavm.model.ClassReaderSource;
 import org.teavm.model.ElementModifier;
 import org.teavm.model.FieldHolder;
-import org.teavm.model.FieldReference;
 import org.teavm.model.MethodHolder;
 import org.teavm.model.MethodReference;
 import org.teavm.model.ValueType;
@@ -224,9 +223,10 @@ public class AnnotationGenerationHelper {
                             newArray.cast(Annotation[].class));
                     result = newArray;
                     var annotImplName = getAnnotationImplementor(agent, className);
-                    postSubmitActions.add(() -> agent.linkMethod(accessor.getReference())
-                            .getResult().getArrayItem()
-                            .propagate(agent.getType(ValueType.object(annotImplName))));
+                    postSubmitActions.add(() -> {
+                        var array = agent.createHeapArrayType(itemType, agent.getHeapObjectType(annotImplName));
+                        agent.linkMethod(accessor.getReference()).getResult().propagate(array);
+                    });
                 }
             } else if (type.isObject(String.class)) {
                 result = result.invokeSpecial("getStringObject", String.class);
@@ -303,7 +303,7 @@ public class AnnotationGenerationHelper {
         if (implementor != null) {
             agent.linkClass(implementor).initClass(null);
             agent.linkClass(annotation.getType() + ANNOTATION_DATA_SUFFIX);
-            outputNode.propagate(agent.getType(ValueType.object(implementor)));
+            outputNode.propagate(agent.getHeapObjectType(implementor));
             for (var methodDecl : annotationClass.getMethods()) {
                 if (methodDecl.hasModifier(ElementModifier.STATIC)) {
                     continue;
@@ -312,8 +312,8 @@ public class AnnotationGenerationHelper {
                 if (value == null) {
                     value = methodDecl.getAnnotationDefault();
                 }
-                var field = agent.linkField(new FieldReference(implementor, "$" + methodDecl.getName()));
-                propagateAnnotationValue(agent, value, methodDecl.getResultType(), field.getValue());
+                var accessor = agent.linkMethod(new MethodReference(implementor, methodDecl.getDescriptor()));
+                propagateAnnotationValue(agent, value, methodDecl.getResultType(), accessor.getResult());
             }
             var initParamType = ValueType.object(annotation.getType() + ANNOTATION_DATA_SUFFIX);
             agent.linkMethod(new MethodReference(implementor, "<init>", initParamType, ValueType.VOID)).use();
@@ -324,10 +324,11 @@ public class AnnotationGenerationHelper {
             DependencyNode outputNode) {
         switch (value.getType()) {
             case AnnotationValue.LIST: {
-                outputNode.propagate(agent.getType(type));
                 var itemType = ((ValueType.Array) type).getItemType();
+                var array = agent.createHeapArrayType(itemType);
+                outputNode.propagate(array);
                 for (var annotationValue : value.getList()) {
-                    propagateAnnotationValue(agent, annotationValue, itemType, outputNode.getArrayItem());
+                    propagateAnnotationValue(agent, annotationValue, itemType, array.getItemNode());
                 }
                 break;
             }
@@ -342,8 +343,7 @@ public class AnnotationGenerationHelper {
                     var className = ((ValueType.Object) cls).getClassName();
                     agent.linkClass(className).initClass(null);
                 }
-                outputNode.getClassValueNode().propagate(agent.getType(value.getJavaClass()));
-                outputNode.propagate(agent.getType(ValueType.object("java.lang.Class")));
+                outputNode.propagate(agent.getClassLiteralType(value.getJavaClass()));
                 break;
             }
             case AnnotationValue.ANNOTATION:

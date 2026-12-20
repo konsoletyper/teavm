@@ -392,13 +392,12 @@ public class TeaVM implements TeaVMHost, ServiceRepository {
                 var mainMethod = dependencyAnalyzer.linkMethod(new MethodReference(entryPoint,
                         mainMethodReader.getDescriptor()));
                 if (mainMethodReader.parameterCount() == 1) {
-                    mainMethod.getVariable(1).propagate(dependencyAnalyzer.getType(ValueType.arrayOf(
-                            ValueType.object("java.lang.String"))));
-                    mainMethod.getVariable(1).getArrayItem().propagate(
-                            dependencyAnalyzer.getClassType("java.lang.String"));
+                    mainMethod.getVariable(1).propagate(dependencyAnalyzer.createHeapArrayType(
+                            ValueType.object("java.lang.String"),
+                            dependencyAnalyzer.getHeapObjectType("java.lang.String")));
                 }
                 if (!mainMethodReader.hasModifier(ElementModifier.STATIC)) {
-                    mainMethod.getVariable(0).propagate(dependencyAnalyzer.getClassType(entryPoint));
+                    mainMethod.getVariable(0).propagate(dependencyAnalyzer.getHeapObjectType(entryPoint));
                     initMainClassConstructor();
                 }
                 mainMethod.use();
@@ -409,7 +408,7 @@ public class TeaVM implements TeaVMHost, ServiceRepository {
     private void initMainClassConstructor() {
         var ctor = dependencyAnalyzer.linkMethod(entryPoint, new MethodDescriptor("<init>",
                 ValueType.VOID));
-        ctor.propagate(0, dependencyAnalyzer.getClassType(entryPoint));
+        ctor.propagate(0, dependencyAnalyzer.getHeapObjectType(entryPoint));
         ctor.use();
     }
 

@@ -86,11 +86,19 @@ public class TProxy implements TSerializable {
     private static native void registerProxyClasses();
 
     private static void appendInterface(ClassInfo itf) {
-        currentInterfaces.add((TClass<?>) (Object) itf.classObject());
+        currentInterfaces.add(interfaceClass(itf));
     }
 
     private static void registerClass(ClassInfo cls) {
-        proxyClasses.put(List.copyOf(currentInterfaces), (TClass<?>) (Object) cls.classObject());
+        proxyClasses.put(List.copyOf(currentInterfaces), proxyClass(cls));
         currentInterfaces.clear();
+    }
+
+    private static TClass<?> interfaceClass(ClassInfo itf) {
+        return (TClass<?>) (Object) itf.classObject();
+    }
+
+    private static TClass<?> proxyClass(ClassInfo cls) {
+        return (TClass<?>) (Object) cls.classObject();
     }
 }

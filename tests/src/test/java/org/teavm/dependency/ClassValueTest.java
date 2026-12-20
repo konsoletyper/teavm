@@ -15,9 +15,10 @@
  */
 package org.teavm.dependency;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.io.ByteArrayOutputStream;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.teavm.backend.javascript.JavaScriptTarget;
 import org.teavm.model.MethodReference;
@@ -30,10 +31,9 @@ import org.teavm.vm.TeaVMBuilder;
 public class ClassValueTest {
     @Test
     public void simple() {
-        ValueDependencyInfo info = runTestWithConsume("simpleSnippet").getClassValueNode();
-        assertTrue(info.hasType(ValueType.object("java.lang.Long")), "Long must be consumed");
-        assertTrue(info.hasType(ValueType.object("java.lang.String")), "String must be consumed");
-        assertTrue(info.getTypes().length == 2, "Nothing except Long and String expected");
+        var info = runTestWithConsume("simpleSnippet");
+        assertEquals(Set.of(ValueType.object("java.lang.Long"), ValueType.object("java.lang.String")),
+                Set.of(info.getClassLiterals()));
     }
 
     @SuppressWarnings("unused")
@@ -44,10 +44,9 @@ public class ClassValueTest {
 
     @Test
     public void fromGetClass() {
-        ValueDependencyInfo info = runTestWithConsume("fromGetClassSnippet").getClassValueNode();
-        assertTrue(info.hasType(ValueType.object("java.lang.Long")), "Long must be consumed");
-        assertTrue(info.hasType(ValueType.object("java.lang.String")), "String must be consumed");
-        assertTrue(info.getTypes().length == 2, "Nothing except Long and String expected");
+        var info = runTestWithConsume("fromGetClassSnippet");
+        assertEquals(Set.of(ValueType.object("java.lang.Long"), ValueType.object("java.lang.String")),
+                Set.of(info.getClassLiterals()));
     }
 
     @SuppressWarnings("unused")

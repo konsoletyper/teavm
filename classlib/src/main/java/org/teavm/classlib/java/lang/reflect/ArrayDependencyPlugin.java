@@ -43,17 +43,8 @@ public class ArrayDependencyPlugin implements DependencyPlugin {
                 reachGetLength(agent, method);
                 break;
             case "newInstance":
-                method.getVariable(1).getClassValueNode().addConsumer(t -> {
-                    var degree = 0;
-                    var type = t.getValueType();
-                    while (type instanceof ValueType.Array) {
-                        type = ((ValueType.Array) type).getItemType();
-                        ++degree;
-                    }
-                    if (degree < 3) {
-                        method.getResult().propagate(agent.getType(ValueType.arrayOf(t.getValueType())));
-                    }
-                });
+                method.getVariable(1).addClassLiteralConsumer(itemType ->
+                        method.getResult().propagate(agent.createHeapArrayType(itemType)));
                 break;
             case "get":
                 reachGet(agent, method);
@@ -73,7 +64,7 @@ public class ArrayDependencyPlugin implements DependencyPlugin {
         });
     }
     private void reachGet(DependencyAgent agent, MethodDependency method) {
-        method.getVariable(1).getArrayItem().connect(method.getResult());
+        method.getVariable(1).readArrayItems(method.getResult());
         method.getVariable(1).addConsumer(type -> {
             if (!(type.getValueType() instanceof ValueType.Array)) {
                 return;
@@ -85,14 +76,14 @@ public class ArrayDependencyPlugin implements DependencyPlugin {
                     var methodRef = new MethodReference(wrapper, "valueOf",
                             primitiveTypes[i], ValueType.object(wrapper));
                     agent.linkMethod(methodRef).use();
-                    method.getResult().propagate(agent.getType(ValueType.object("java.lang." + primitiveWrappers[i])));
+                    method.getResult().propagate(agent.getHeapObjectType("java.lang." + primitiveWrappers[i]));
                 }
             }
         });
     }
 
     private void reachSet(DependencyAgent agent, MethodDependency method) {
-        method.getVariable(3).connect(method.getVariable(1).getArrayItem());
+        method.getVariable(1).writeArrayItems(method.getVariable(3));
         method.getVariable(1).addConsumer(type -> {
             if (!(type.getValueType() instanceof ValueType.Array)) {
                 return;

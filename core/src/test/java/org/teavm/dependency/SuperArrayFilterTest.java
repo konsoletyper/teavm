@@ -16,6 +16,9 @@
 package org.teavm.dependency;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import java.util.Properties;
 import org.junit.Test;
 import org.teavm.common.ServiceRepository;
@@ -41,18 +44,50 @@ public class SuperArrayFilterTest {
         var intArrayArray = ValueType.arrayOf(intArray);
 
         var source = analyzer.createNode();
-        // The set must be large enough for the analyzer to ask filters to extract types from it,
-        // instead of matching types one by one.
         for (int i = 0; i < 20; ++i) {
-            source.propagate(analyzer.getType(ValueType.object("T" + i)));
+            source.propagate(analyzer.getHeapObjectType("T" + i));
         }
-        source.propagate(analyzer.getType(intArray));
-        source.propagate(analyzer.getType(intArrayArray));
+        source.propagate(analyzer.createHeapArrayType(ValueType.INTEGER));
+        source.propagate(analyzer.createHeapArrayType(intArray));
 
         var target = analyzer.createNode(intArrayArray);
         source.connect(target);
         analyzer.processDependencies();
 
         assertArrayEquals(new ValueType[] { intArrayArray }, target.getTypes());
+    }
+
+    @Test
+    public void deepArraysAreNotDistinguishedByDegree() {
+        var analyzer = createAnalyzer();
+        var array = analyzer.createHeapArrayType(arrayOf(ValueType.INTEGER, 6));
+        assertEquals(arrayOf(ValueType.INTEGER, 4), array.getValueType());
+
+        assertTrue(matches(analyzer, arrayOf(ValueType.INTEGER, 4), array));
+        assertTrue(matches(analyzer, arrayOf(ValueType.INTEGER, 9), array));
+        assertTrue(matches(analyzer, arrayOf(ValueType.object("java.lang.Object"), 3), array));
+        assertTrue(matches(analyzer, arrayOf(ValueType.object("java.lang.Object"), 4), array));
+        assertFalse(matches(analyzer, arrayOf(ValueType.INTEGER, 3), array));
+        assertFalse(matches(analyzer, arrayOf(ValueType.LONG, 4), array));
+
+        var shallowArray = analyzer.createHeapArrayType(arrayOf(ValueType.INTEGER, 2));
+        assertFalse(matches(analyzer, arrayOf(ValueType.INTEGER, 4), shallowArray));
+
+        array.getItemNode().propagate(array);
+        array.getItemNode().propagate(shallowArray);
+        array.getItemNode().propagate(analyzer.createHeapArrayType(ValueType.INTEGER));
+        analyzer.processDependencies();
+        assertArrayEquals(new DependencyType[] { array, shallowArray }, array.getItemNode().getValues());
+    }
+
+    private static boolean matches(DependencyAnalyzer analyzer, ValueType filter, DependencyType type) {
+        return analyzer.getSuperClassFilter(filter).match(type);
+    }
+
+    private static ValueType arrayOf(ValueType type, int degree) {
+        for (var i = 0; i < degree; ++i) {
+            type = ValueType.arrayOf(type);
+        }
+        return type;
     }
 }

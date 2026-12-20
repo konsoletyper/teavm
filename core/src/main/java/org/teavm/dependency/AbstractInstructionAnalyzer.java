@@ -68,8 +68,7 @@ abstract class AbstractInstructionAnalyzer extends AbstractInstructionReader {
     public void classConstant(VariableReader receiver, ValueType cst) {
         DependencyNode node = getNode(receiver);
         if (node != null) {
-            node.propagate(getAnalyzer().getClassType("java.lang.Class"));
-            node.getClassValueNode().propagate(getAnalyzer().getType(cst));
+            node.propagate(getAnalyzer().getClassLiteralType(cst));
         }
         while (cst instanceof ValueType.Array) {
             cst = ((ValueType.Array) cst).getItemType();
@@ -84,7 +83,7 @@ abstract class AbstractInstructionAnalyzer extends AbstractInstructionReader {
     public void stringConstant(VariableReader receiver, String cst) {
         DependencyNode node = getNode(receiver);
         if (node != null) {
-            node.propagate(getAnalyzer().getClassType("java.lang.String"));
+            node.propagate(getAnalyzer().getHeapObjectType("java.lang.String"));
         }
         MethodDependency method = getAnalyzer().linkMethod(STRING_INIT_FROM_CHARS_METHOD);
         method.addLocation(getCallLocation());
@@ -95,7 +94,7 @@ abstract class AbstractInstructionAnalyzer extends AbstractInstructionReader {
     public void createArray(VariableReader receiver, ValueType itemType, VariableReader size) {
         DependencyNode node = getNode(receiver);
         if (node != null) {
-            node.propagate(getAnalyzer().getType(ValueType.arrayOf(itemType)));
+            node.propagate(getAnalyzer().createHeapArrayType(itemType));
         }
         String className = extractClassName(itemType);
         if (className != null) {
@@ -110,9 +109,10 @@ abstract class AbstractInstructionAnalyzer extends AbstractInstructionReader {
             if (node == null) {
                 break;
             }
-            node.propagate(getAnalyzer().getType(itemType));
-            node = node.getArrayItem();
             itemType = ((ValueType.Array) itemType).getItemType();
+            var array = getAnalyzer().createHeapArrayType(itemType);
+            node.propagate(array);
+            node = array.getItemNode();
         }
         String className = extractClassName(itemType);
         if (className != null) {
@@ -130,9 +130,13 @@ abstract class AbstractInstructionAnalyzer extends AbstractInstructionReader {
     @Override
     public void create(VariableReader receiver, String type) {
         getAnalyzer().linkClass(type);
+        if (type.equals("java.lang.Class")) {
+            // Class objects are only created by runtime, their users get literals
+            return;
+        }
         DependencyNode node = getNode(receiver);
         if (node != null) {
-            node.propagate(getAnalyzer().getClassType(type));
+            node.propagate(getAnalyzer().getHeapObjectType(type));
         }
     }
 
@@ -294,7 +298,8 @@ abstract class AbstractInstructionAnalyzer extends AbstractInstructionReader {
     private void linkArrayIndexOutOfBounds() {
         MethodDependency methodDep = getAnalyzer().linkMethod(AIOOB_INIT_METHOD);
         methodDep.addLocation(getCallLocation());
-        methodDep.getVariable(0).propagate(getAnalyzer().getClassType(ArrayIndexOutOfBoundsException.class.getName()));
+        methodDep.getVariable(0).propagate(getAnalyzer().getHeapObjectType(
+                ArrayIndexOutOfBoundsException.class.getName()));
         methodDep.use();
     }
 

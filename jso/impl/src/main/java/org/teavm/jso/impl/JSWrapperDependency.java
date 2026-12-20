@@ -20,7 +20,6 @@ import org.teavm.dependency.AbstractDependencyListener;
 import org.teavm.dependency.DependencyAgent;
 import org.teavm.dependency.DependencyNode;
 import org.teavm.dependency.MethodDependency;
-import org.teavm.model.ValueType;
 
 public class JSWrapperDependency extends AbstractDependencyListener {
     private DependencyNode externalClassesNode;
@@ -34,7 +33,7 @@ public class JSWrapperDependency extends AbstractDependencyListener {
     public void classReached(DependencyAgent agent, String className) {
         var cls = agent.getClassSource().get(className);
         if (cls.getAnnotations().get(JSClassToExpose.class.getName()) != null) {
-            externalClassesNode.propagate(agent.getType(ValueType.object(className)));
+            externalClassesNode.propagate(agent.getHeapObjectType(className));
         }
     }
 
@@ -43,7 +42,7 @@ public class JSWrapperDependency extends AbstractDependencyListener {
         if (method.getMethod().getOwnerName().equals(JS_WRAPPER_CLASS)) {
             switch (method.getMethod().getName()) {
                 case "jsToWrapper":
-                    method.getResult().propagate(agent.getType(ValueType.object(JS_WRAPPER_CLASS)));
+                    method.getResult().propagate(agent.getHeapObjectType(JS_WRAPPER_CLASS));
                     break;
                 case "dependencyJavaToJs":
                 case "marshallJavaToJs":
@@ -54,7 +53,7 @@ public class JSWrapperDependency extends AbstractDependencyListener {
                     externalClassesNode.connect(method.getResult());
                     break;
                 case "wrap":
-                    method.getResult().propagate(agent.getType(ValueType.object(JS_WRAPPER_CLASS)));
+                    method.getResult().propagate(agent.getHeapObjectType(JS_WRAPPER_CLASS));
                     externalClassesNode.connect(method.getResult());
                     break;
             }

@@ -102,7 +102,7 @@ public final class TClass<T> extends TObject implements TGenericDeclaration, TTy
             if (result == null) {
                 var itemType = classInfo.itemType();
                 if (itemType != null) {
-                    var itemName = itemType.classObject().getName();
+                    var itemName = getComponentType().getName();
                     if (itemName != null) {
                         result = itemType.itemType() != null ? "[" + itemName : "[L" + itemName + ";";
                     }
@@ -120,7 +120,7 @@ public final class TClass<T> extends TObject implements TGenericDeclaration, TTy
             var result = metadataName != null ? metadataName.getStringObject() : null;
             if (result == null) {
                 if (classInfo.itemType() != null) {
-                    result = classInfo.itemType().classObject().getSimpleName() + "[]";
+                    result = getComponentType().getSimpleName() + "[]";
                 } else if (getEnclosingClass() == null) {
                     var name = getName();
                     int lastDollar = name.lastIndexOf('$');
@@ -149,7 +149,7 @@ public final class TClass<T> extends TObject implements TGenericDeclaration, TTy
         if ((flags & StatFlags.CANONICAL_NAME_INITIALIZED) == 0) {
             flags |= StatFlags.CANONICAL_NAME_INITIALIZED;
             if (classInfo.itemType() != null) {
-                String componentName = classInfo.itemType().classObject().getCanonicalName();
+                String componentName = getComponentType().getCanonicalName();
                 if (componentName != null) {
                     canonicalName = componentName + "[]";
                 }

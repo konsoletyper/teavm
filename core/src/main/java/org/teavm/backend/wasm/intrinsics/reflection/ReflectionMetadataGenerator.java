@@ -133,7 +133,7 @@ public class ReflectionMetadataGenerator {
                 Class[].class));
         if (classesMethod != null) {
             innerClassesRequired = true;
-            for (var type : classesMethod.getVariable(0).getClassValueNode().getTypes()) {
+            for (var type : classesMethod.getVariable(0).getClassLiterals()) {
                 if (type instanceof ValueType.Object) {
                     innerClassesAccessed.add(((ValueType.Object) type).getClassName());
                 }
@@ -624,7 +624,7 @@ public class ReflectionMetadataGenerator {
             return Collections.emptyMap();
         }
         var result = new LinkedHashMap<String, List<AnnotationReader>>();
-        for (var type : methodDep.getVariable(0).getClassValueNode().getTypes()) {
+        for (var type : methodDep.getVariable(0).getClassLiterals()) {
             if (!(type instanceof ValueType.Object)) {
                 continue;
             }

@@ -46,6 +46,8 @@ class SuperArrayFilter implements DependencyTypeFilter {
         }
 
         var itemValueType = ((ValueType.Array) type.getValueType()).getItemType();
-        return itemTypeFilter.match(analyzer.getType(itemValueType));
+        return itemTypeFilter.match(itemValueType.isObject("java.lang.Class")
+                ? analyzer.getClassLiteralType(itemValueType)
+                : analyzer.getHeapObjectType(itemValueType));
     }
 }

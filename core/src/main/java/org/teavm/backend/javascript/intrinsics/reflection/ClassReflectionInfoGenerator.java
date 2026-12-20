@@ -90,7 +90,7 @@ public class ClassReflectionInfoGenerator implements Injector {
                 Class[].class));
         if (classesMethod != null) {
             innerClassesRequired = true;
-            for (var type : classesMethod.getVariable(0).getClassValueNode().getTypes()) {
+            for (var type : classesMethod.getVariable(0).getClassLiterals()) {
                 if (type instanceof ValueType.Object) {
                     innerClassesAccessed.add(((ValueType.Object) type).getClassName());
                 }
@@ -166,7 +166,7 @@ public class ClassReflectionInfoGenerator implements Injector {
         if (methodDep == null) {
             return;
         }
-        var classes = Arrays.stream(methodDep.getVariable(0).getClassValueNode().getTypes())
+        var classes = Arrays.stream(methodDep.getVariable(0).getClassLiterals())
                 .filter(t -> t instanceof ValueType.Object)
                 .map(t -> ((ValueType.Object) t).getClassName())
                 .map(n -> collectAnnotations(context.getClassSource(), n))
@@ -322,7 +322,7 @@ public class ClassReflectionInfoGenerator implements Injector {
             return Collections.emptySet();
         }
         var result = new LinkedHashSet<String>();
-        for (var type : methodDep.getVariable(0).getClassValueNode().getTypes()) {
+        for (var type : methodDep.getVariable(0).getClassLiterals()) {
             if (type instanceof ValueType.Object) {
                 result.add(((ValueType.Object) type).getClassName());
             }

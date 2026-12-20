@@ -26,7 +26,6 @@ import org.teavm.dependency.DependencyAgent;
 import org.teavm.dependency.DependencyPlugin;
 import org.teavm.dependency.MethodDependency;
 import org.teavm.model.MethodReference;
-import org.teavm.model.ValueType;
 import org.teavm.platform.Platform;
 import org.teavm.platform.PlatformRunnable;
 
@@ -47,7 +46,7 @@ public class PlatformGenerator implements Generator, Injector, DependencyPlugin 
                 break;
             }
             case "getThreadObject":
-                method.getResult().propagate(agent.getType(ValueType.object("java.lang.Thread")));
+                method.getResult().propagate(agent.getHeapObjectType("java.lang.Thread"));
                 break;
             case "setThreadObject":
                 break;

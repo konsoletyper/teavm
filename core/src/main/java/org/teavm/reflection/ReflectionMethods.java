@@ -18,11 +18,13 @@ package org.teavm.reflection;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
+import java.lang.reflect.GenericDeclaration;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import org.teavm.model.MethodReference;
 import org.teavm.model.ValueType;
+import org.teavm.runtime.reflect.GenericTypeInfo;
 
 public final class ReflectionMethods {
     public static final String TYPE_VAR_IMPL = "java.lang.reflect.TypeVariableImpl";
@@ -31,6 +33,12 @@ public final class ReflectionMethods {
             TYPE_VAR_IMPL, "getBounds", ValueType.parse(Type[].class));
 
     public static final String PARAM_TYPE_IMPL = "java.lang.reflect.ParameterizedTypeImpl";
+
+    public static final MethodReference PARAM_TYPE_GET_RAW_TYPE = new MethodReference(PARAM_TYPE_IMPL, "getRawType",
+            ValueType.parse(Type.class));
+    public static final MethodReference GENERIC_TYPE_FACTORY_CREATE = new MethodReference(
+            "java.lang.reflect.GenericTypeFactory", "create", ValueType.parse(GenericDeclaration.class),
+            ValueType.parse(GenericTypeInfo.class), ValueType.parse(Type.class));
 
     public static final String WILDCARD_TYPE_IMPL = "java.lang.reflect.WildcardTypeImpl";
 

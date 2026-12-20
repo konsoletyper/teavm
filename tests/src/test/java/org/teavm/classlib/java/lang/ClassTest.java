@@ -342,6 +342,33 @@ public class ClassTest {
     }
 
     @Test
+    public void classValueOfAnnotation() throws Exception {
+        var annot = WithClassAnnotation.class.getAnnotation(AnnotationWithClasses.class);
+        Object superclass = annot.value().getSuperclass();
+        assertEquals("class " + ClassInAnnotationBase.class.getName(),
+                select(false, new ToStringProvider(), superclass).toString());
+        assertEquals("ClassInAnnotation1", ((Supplier<?>) annot.value().newInstance()).get());
+        assertEquals("ClassInAnnotation2", ((Supplier<?>) annot.array()[0].newInstance()).get());
+        assertEquals("ClassInAnnotationDefault", annot.defaultValue().getSimpleName());
+        assertEquals(Object.class, annot.defaultValue().getSuperclass());
+    }
+
+    @Test
+    public void superclassOfArray() {
+        Object superclass = ClassInAnnotation1[].class.getSuperclass();
+        assertEquals("class java.lang.Object", select(false, new ToStringProvider(), superclass).toString());
+    }
+
+    @Test
+    public void nameOfArrayWithoutNamedComponent() {
+        assertEquals("[[Lorg.teavm.classlib.java.lang.ClassTest$ArrayComponent;", ArrayComponent[][].class.getName());
+    }
+
+    private static Object select(boolean condition, Object a, Object b) {
+        return condition ? a : b;
+    }
+
+    @Test
     public void inheritedAnnotation() {
         assertTrue(A.class.isAnnotationPresent(InheritedAnnot.class));
         assertTrue(A.class.isAnnotationPresent(TestAnnot.class));
@@ -375,6 +402,49 @@ public class ClassTest {
                 Set.of(ClassWithInnerClasses.class.getClasses()));
         assertEquals(Set.of(ClassWithInnerClasses.A.class, ClassWithInnerClasses.B.class,
                 SubclassWithInnerClasses.D.class), Set.of(SubclassWithInnerClasses.class.getClasses()));
+    }
+
+    private static class ToStringProvider {
+        @Override
+        public String toString() {
+            return "ToStringProvider";
+        }
+    }
+
+    private static class ArrayComponent {
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @interface AnnotationWithClasses {
+        Class<?> value();
+
+        Class<?>[] array();
+
+        Class<?> defaultValue() default ClassInAnnotationDefault.class;
+    }
+
+    @AnnotationWithClasses(value = ClassInAnnotation1.class, array = ClassInAnnotation2.class)
+    private static class WithClassAnnotation {
+    }
+
+    public static class ClassInAnnotationBase {
+    }
+
+    public static class ClassInAnnotation1 extends ClassInAnnotationBase implements Supplier<String> {
+        @Override
+        public String get() {
+            return "ClassInAnnotation1";
+        }
+    }
+
+    public static class ClassInAnnotation2 implements Supplier<String> {
+        @Override
+        public String get() {
+            return "ClassInAnnotation2";
+        }
+    }
+
+    public static class ClassInAnnotationDefault {
     }
 
     private static class SuperclassWithoutInterfaces {

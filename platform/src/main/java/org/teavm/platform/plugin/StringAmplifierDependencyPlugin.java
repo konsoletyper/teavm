@@ -24,10 +24,10 @@ public class StringAmplifierDependencyPlugin implements DependencyPlugin {
     @Override
     public void methodReached(DependencyAgent agent, MethodDependency method) {
         if (method.getMethod().getName().equals("amplify")) {
-            method.getResult().propagate(agent.getType(ValueType.object("java.lang.String")));
+            method.getResult().propagate(agent.getHeapObjectType("java.lang.String"));
         } else {
-            method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.object("java.lang.String"))));
-            method.getResult().getArrayItem().propagate(agent.getType(ValueType.object("java.lang.String")));
+            method.getResult().propagate(agent.createHeapArrayType(ValueType.object("java.lang.String"),
+                    agent.getHeapObjectType("java.lang.String")));
         }
     }
 }

@@ -41,57 +41,36 @@ public class TransitionTest {
     }
 
     @Test
-    public void mergeDeliversTypesThatAreStillOnTheirWay() {
-        mergeDeliversTypesThatAreStillOnTheirWay(false);
-    }
-
-    @Test
-    public void batchMergeDeliversTypesThatAreStillOnTheirWay() {
-        mergeDeliversTypesThatAreStillOnTheirWay(true);
-    }
-
-    private void mergeDeliversTypesThatAreStillOnTheirWay(boolean batch) {
+    public void deliversTypesPropagatedByConsumerDuringPropagation() {
         var analyzer = createAnalyzer();
-        var a = analyzer.getType(ValueType.object("A"));
-        var b = analyzer.getType(ValueType.object("B"));
-        var c = analyzer.getType(ValueType.object("C"));
-        var d = analyzer.getType(ValueType.object("D"));
+        var a = analyzer.getHeapObjectType("A");
+        var b = analyzer.getHeapObjectType("B");
+        var c = analyzer.getHeapObjectType("C");
 
         var source = analyzer.createNode();
         var first = analyzer.createNode();
         var second = analyzer.createNode();
-        Set<ValueType> received = new LinkedHashSet<>();
+        var received = new ArrayList<ValueType>();
         second.addConsumer(type -> received.add(type.getValueType()));
         second.propagate(c);
         source.propagate(c);
-
-        // A transition with a filter never merges domains, so A reaches the first node by a plain delivery.
-        source.connect(first, type -> true);
+        source.connect(first);
         source.connect(second);
-
-        // When A reaches the first node, the source gets B (and D in the batch case). B reaches the second node
-        // before A does, and that delivery merges the second node into the source's domain, which already holds A.
         first.addConsumer(type -> {
             if (type == a) {
-                if (batch) {
-                    source.propagate(new DependencyType[] { b, d });
-                } else {
-                    source.propagate(b);
-                }
+                source.propagate(b);
             }
         });
         source.propagate(a);
         analyzer.processDependencies();
 
-        var expected = new HashSet<>(Set.of(a.getValueType(), b.getValueType(), c.getValueType()));
-        if (batch) {
-            expected.add(d.getValueType());
-        }
-        assertEquals(expected, received);
+        var expected = Set.of(a.getValueType(), b.getValueType(), c.getValueType());
+        assertEquals(expected.size(), received.size());
+        assertEquals(expected, Set.copyOf(received));
         assertEquals(expected, Set.of(second.getTypes()));
     }
 
-    // Invariant: whatever order the analyzer delivers types in, and however it merges domains, every node's
+    // Invariant: whatever order the analyzer delivers types in, every node's
     // consumers receive exactly the types the node ends up with, and those are the types of the least fixpoint
     // of the graph (initial types, transitions, and consumers that add types to other nodes).
     @Test
@@ -108,7 +87,7 @@ public class TransitionTest {
         int typeCount = 1 + random.nextInt(6);
         var types = new DependencyType[typeCount];
         for (int i = 0; i < typeCount; ++i) {
-            types[i] = analyzer.getType(ValueType.object("T" + i));
+            types[i] = analyzer.getHeapObjectType("T" + i);
         }
         var nodes = new DependencyNode[nodeCount];
         List<Set<ValueType>> received = new ArrayList<>();
@@ -119,15 +98,14 @@ public class TransitionTest {
             nodes[i].addConsumer(type -> set.add(type.getValueType()));
         }
 
-        // Edges: {from, to, filtered}. A filtered transition passes every type, but never merges domains.
+        // Edges: {from, to}.
         List<int[]> edges = new ArrayList<>();
         int edgeCount = random.nextInt(nodeCount * 3);
         for (int i = 0; i < edgeCount; ++i) {
-            edges.add(new int[] { random.nextInt(nodeCount), random.nextInt(nodeCount),
-                    random.nextBoolean() ? 1 : 0 });
+            edges.add(new int[] { random.nextInt(nodeCount), random.nextInt(nodeCount) });
         }
         // Triggers: {node, type, targetNode, targetTypes...}. When the node gets the type, the target node gets
-        // the target types (as a batch, when there are several).
+        // the target types.
         List<int[]> triggers = new ArrayList<>();
         int triggerCount = random.nextInt(8);
         for (int i = 0; i < triggerCount; ++i) {
@@ -157,10 +135,8 @@ public class TransitionTest {
             }
             node.addConsumer(t -> {
                 if (t == type) {
-                    if (targetTypes.size() == 1) {
-                        target.propagate(targetTypes.iterator().next());
-                    } else {
-                        target.propagate(targetTypes.toArray(new DependencyType[0]));
+                    for (var targetType : targetTypes) {
+                        target.propagate(targetType);
                     }
                 }
             });
@@ -171,11 +147,7 @@ public class TransitionTest {
         while (e < edges.size() || p < initial.size()) {
             if (p == initial.size() || (e < edges.size() && random.nextBoolean())) {
                 var edge = edges.get(e++);
-                if (edge[2] != 0) {
-                    nodes[edge[0]].connect(nodes[edge[1]], type -> true);
-                } else {
-                    nodes[edge[0]].connect(nodes[edge[1]]);
-                }
+                nodes[edge[0]].connect(nodes[edge[1]]);
             } else {
                 var init = initial.get(p++);
                 nodes[init[0]].propagate(types[init[1]]);

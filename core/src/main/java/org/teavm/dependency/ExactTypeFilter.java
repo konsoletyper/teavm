@@ -19,30 +19,22 @@ import java.util.BitSet;
 import org.teavm.model.ValueType;
 
 class ExactTypeFilter implements DependencyTypeFilter {
-    private static final int[] EMPTY = new int[0];
     ValueType valueType;
-    int cache = -1;
-    int index;
+    private BitSet knownTypes = new BitSet();
+    private BitSet cache = new BitSet();
 
     ExactTypeFilter(DependencyType dependencyType) {
         this.valueType = dependencyType.getValueType();
-        index = dependencyType.index;
     }
 
     @Override
     public boolean match(DependencyType type) {
-        if (cache >= 0) {
-            return type.index == cache;
+        if (knownTypes.get(type.index)) {
+            return cache.get(type.index);
         }
         boolean result = valueType.equals(type.getValueType());
-        if (result) {
-            cache = type.index;
-        }
+        knownTypes.set(type.index);
+        cache.set(type.index, result);
         return result;
-    }
-
-    @Override
-    public int[] tryExtract(BitSet types) {
-        return types.get(index) ? new int[] { index } : EMPTY;
     }
 }
