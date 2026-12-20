@@ -9,4 +9,5 @@ references to real code over exhaustive descriptions.
 
 ## Articles
 
+* [IR structure](ir.md) — non-obvious parts of the main IR (exception handling, handler phis, validator).
 * [Test recipes](test-recipies.md) — techniques for writing tests for unusual situations.
