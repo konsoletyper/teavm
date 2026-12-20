@@ -20,14 +20,13 @@ import static org.teavm.dependency.AbstractInstructionAnalyzer.MONITOR_ENTER_SYN
 import static org.teavm.dependency.AbstractInstructionAnalyzer.MONITOR_EXIT_METHOD;
 import static org.teavm.dependency.AbstractInstructionAnalyzer.MONITOR_EXIT_SYNC_METHOD;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import org.teavm.model.AccessLevel;
 import org.teavm.model.BasicBlockReader;
 import org.teavm.model.CallLocation;
 import org.teavm.model.ClassHierarchy;
 import org.teavm.model.ClassReader;
-import org.teavm.model.ClassReaderSource;
 import org.teavm.model.ElementModifier;
 import org.teavm.model.FieldReference;
 import org.teavm.model.IncomingReader;
@@ -68,45 +67,25 @@ class DependencyGraphBuilder {
         program = method.getProgram();
         resultNode = dep.getResult();
 
-        DataFlowGraphBuilder dfgBuilder = new DataFlowGraphBuilder();
-        boolean[] significantParams = new boolean[dep.getParameterCount()];
-        significantParams[0] = true;
-        for (int i = 1; i < dep.getParameterCount(); ++i) {
-            ValueType arg = method.parameterType(i - 1);
-            if (!(arg instanceof ValueType.Primitive)) {
-                significantParams[i] = true;
-            }
-        }
-        int[] nodeMapping = dfgBuilder.buildMapping(program, significantParams,
-                !(method.getResultType() instanceof ValueType.Primitive) && method.getResultType() != ValueType.VOID);
-
         if (DependencyAnalyzer.shouldLog) {
             System.out.println("Method reached: " + method.getReference());
             System.out.print(new ListingBuilder().buildListing(program, "    "));
-            for (int i = 0; i < nodeMapping.length; ++i) {
-                System.out.print(i + ":" + nodeMapping[i] + " ");
-            }
-            System.out.println();
             System.out.println();
         }
 
-        int nodeClassCount = 0;
-        for (int i = 0; i < nodeMapping.length; ++i) {
-            nodeClassCount = Math.max(nodeClassCount, nodeMapping[i] + 1);
-        }
-        DependencyNode[] nodeClasses = Arrays.copyOf(dep.getVariables(), nodeClassCount);
-        MethodReference ref = method.getReference();
-        for (int i = dep.getVariableCount(); i < nodeClasses.length; ++i) {
-            nodeClasses[i] = dependencyAnalyzer.createNode();
-            nodeClasses[i].method = ref;
-            if (DependencyAnalyzer.shouldTag) {
-                nodeClasses[i].setTag(dep.getMethod().getReference() + ":" + i);
+        var parameterNodes = dep.getVariables();
+        var ref = method.getReference();
+        nodes = new DependencyNode[program.variableCount()];
+        for (var i = 0; i < nodes.length; ++i) {
+            if (i < parameterNodes.length) {
+                nodes[i] = parameterNodes[i];
+                continue;
             }
-        }
-        nodes = new DependencyNode[dep.getMethod().getProgram().variableCount()];
-        for (int i = 0; i < nodes.length; ++i) {
-            int mappedNode = nodeMapping[i];
-            nodes[i] = mappedNode >= 0 ? nodeClasses[mappedNode] : null;
+            nodes[i] = dependencyAnalyzer.createNode();
+            nodes[i].method = ref;
+            if (DependencyAnalyzer.shouldTag) {
+                nodes[i].setTag(ref + ":" + i);
+            }
         }
         dep.setVariables(nodes);
 
@@ -158,8 +137,10 @@ class DependencyGraphBuilder {
             methodDep.use();
 
             if (method.hasModifier(ElementModifier.STATIC)) {
-                for (DependencyNode node : syncNodes) {
-                    node.propagate(dependencyAnalyzer.getClassType("java.lang.Class"));
+                var classType = dependencyAnalyzer.getClassLiteralType(ValueType.object(
+                        methodDep.getMethod().getOwnerName()));
+                for (var node : syncNodes) {
+                    node.propagate(classType);
                 }
             } else {
                 for (DependencyNode node : syncNodes) {
@@ -229,37 +210,12 @@ class DependencyGraphBuilder {
         public void cast(VariableReader receiver, VariableReader value, ValueType targetType, boolean weak) {
             super.cast(receiver, value, targetType, weak);
             if (!weak) {
-                currentExceptionConsumer.consume(dependencyAnalyzer.getClassType("java.lang.ClassCastException"));
+                currentExceptionConsumer.consume(dependencyAnalyzer.getHeapObjectType("java.lang.ClassCastException"));
             }
             DependencyNode valueNode = nodes[value.getIndex()];
             DependencyNode receiverNode = nodes[receiver.getIndex()];
-            ClassReaderSource classSource = dependencyAnalyzer.getClassSource();
-            if (targetType instanceof ValueType.Object) {
-                String targetClsName = ((ValueType.Object) targetType).getClassName();
-                ClassReader targetClass = classSource.get(targetClsName);
-                if (targetClass != null && !(targetClass.getName().equals("java.lang.Object"))) {
-                    if (valueNode != null && receiverNode != null) {
-                        valueNode.connect(receiverNode, dependencyAnalyzer.getSuperClassFilter(
-                                ValueType.object(targetClass.getName())));
-                    }
-                    return;
-                }
-            } else if (targetType instanceof ValueType.Array) {
-                ValueType itemType = targetType;
-                while (itemType instanceof ValueType.Array) {
-                    itemType = ((ValueType.Array) itemType).getItemType();
-                }
-                if (itemType instanceof ValueType.Object) {
-                    ClassReader targetClass = classSource.get(((ValueType.Object) itemType).getClassName());
-                    if (targetClass == null) {
-                        valueNode.connect(receiverNode);
-                        return;
-                    }
-                }
-                if (valueNode != null && receiverNode != null) {
-                    valueNode.connect(receiverNode, dependencyAnalyzer.getSuperClassFilter(targetType));
-                }
-                return;
+            if (receiverNode != null) {
+                receiverNode.typeFilter = targetType;
             }
             if (valueNode != null && receiverNode != null) {
                 valueNode.connect(receiverNode);
@@ -319,7 +275,7 @@ class DependencyGraphBuilder {
         // NullCheckInsertion treats variable 0, the receiver, as non-null.
         private void consumeNullPointer(VariableReader value) {
             if (dependencyAnalyzer.nullChecked && value != null && value.getIndex() != 0) {
-                currentExceptionConsumer.consume(dependencyAnalyzer.getClassType(
+                currentExceptionConsumer.consume(dependencyAnalyzer.getHeapObjectType(
                         NullPointerException.class.getName()));
             }
         }
@@ -340,8 +296,15 @@ class DependencyGraphBuilder {
             DependencyNode arrayNode = getNode(array);
             DependencyNode receiverNode = getNode(receiver);
             if (arrayNode != null && receiverNode != null) {
-                arrayNode.addConsumer(receiverNode::propagate);
-                arrayNode.getArrayItem().connect(receiverNode.getArrayItem());
+                var clonedArrays = new HashMap<ValueType.Array, DependencyType.HeapArray>();
+                arrayNode.addConsumer(type -> {
+                    if (type instanceof DependencyType.HeapArray srcArray) {
+                        var destArray = clonedArrays.computeIfAbsent(srcArray.getValueType(),
+                                t -> dependencyAnalyzer.createHeapArrayType(t.getItemType()));
+                        srcArray.getItemNode().connect(destArray.getItemNode());
+                        receiverNode.propagate(destArray);
+                    }
+                });
             }
             MethodDependency cloneDep = getAnalyzer().linkMethod(CLONE_METHOD);
             cloneDep.addLocation(getCallLocation());
@@ -363,8 +326,8 @@ class DependencyGraphBuilder {
             }
             DependencyNode arrayNode = nodes[array.getIndex()];
             DependencyNode receiverNode = nodes[receiver.getIndex()];
-            if (arrayNode != null && receiverNode != null && receiverNode != arrayNode.getArrayItem()) {
-                arrayNode.getArrayItem().connect(receiverNode);
+            if (arrayNode != null && receiverNode != null && type == ArrayElementType.OBJECT) {
+                arrayNode.readArrayItems(receiverNode);
             }
         }
 
@@ -380,8 +343,8 @@ class DependencyGraphBuilder {
             }
             DependencyNode valueNode = nodes[value.getIndex()];
             DependencyNode arrayNode = nodes[array.getIndex()];
-            if (valueNode != null && arrayNode != null && valueNode != arrayNode.getArrayItem()) {
-                valueNode.connect(arrayNode.getArrayItem());
+            if (valueNode != null && arrayNode != null && type == ArrayElementType.OBJECT) {
+                arrayNode.writeArrayItems(valueNode);
             }
         }
 
@@ -393,7 +356,7 @@ class DependencyGraphBuilder {
         }
 
         private void consumeArrayIndexOutOfBounds() {
-            currentExceptionConsumer.consume(dependencyAnalyzer.getClassType(
+            currentExceptionConsumer.consume(dependencyAnalyzer.getHeapObjectType(
                     ArrayIndexOutOfBoundsException.class.getName()));
         }
 
@@ -402,7 +365,7 @@ class DependencyGraphBuilder {
                 VariableReader second, NumericOperandType type) {
             super.binary(op, receiver, first, second, type);
             if (isCheckedDivision(op, type)) {
-                currentExceptionConsumer.consume(dependencyAnalyzer.getClassType(
+                currentExceptionConsumer.consume(dependencyAnalyzer.getHeapObjectType(
                         ArithmeticException.class.getName()));
             }
         }
@@ -523,12 +486,9 @@ class DependencyGraphBuilder {
             getNode(instance).addConsumer(t -> {
                 getClassDep.getVariable(0).propagate(t);
                 if (receiver != null) {
-                    getNode(receiver).getClassValueNode().propagate(t);
+                    getNode(receiver).propagate(dependencyAnalyzer.getClassLiteralType(t.getValueType()));
                 }
             });
-            if (receiver != null) {
-                getNode(receiver).propagate(dependencyAnalyzer.getClassType("java.lang.Class"));
-            }
             getClassDep.use();
         }
 
@@ -539,19 +499,15 @@ class DependencyGraphBuilder {
 
             DependencyNode instanceNode = getNode(instance);
             var receiverNode = receiver != null ? getNode(receiver) : null;
-            if (receiverNode != null) {
-                receiverNode.propagate(dependencyAnalyzer.classType);
-            }
-            instanceNode.getClassValueNode().addConsumer(t -> {
-                if (!(t.getValueType() instanceof ValueType.Array)) {
+            instanceNode.addClassLiteralConsumer(type -> {
+                if (!(type instanceof ValueType.Array arrayType)) {
                     return;
                 }
-                var itemType = ((ValueType.Array) t.getValueType()).getItemType();
                 if (receiverNode != null) {
-                    receiverNode.getClassValueNode().propagate(dependencyAnalyzer.getType(itemType));
+                    dependencyAnalyzer.propagateComponentType(arrayType, receiverNode);
                 }
 
-                methodDep.getVariable(0).propagate(t);
+                methodDep.getVariable(0).propagate(dependencyAnalyzer.getClassLiteralType(type));
             });
         }
 
@@ -562,22 +518,11 @@ class DependencyGraphBuilder {
 
             DependencyNode instanceNode = getNode(instance);
             var receiverNode = receiver != null ? getNode(receiver) : null;
-            if (receiverNode != null) {
-                receiverNode.propagate(dependencyAnalyzer.classType);
-            }
-            instanceNode.getClassValueNode().addConsumer(type -> {
-                var valueType = type.getValueType();
-                if (!(valueType instanceof ValueType.Object)) {
-                    return;
+            instanceNode.addClassLiteralConsumer(type -> {
+                if (receiverNode != null) {
+                    dependencyAnalyzer.propagateSuperclass(type, receiverNode);
                 }
-
-                var className = ((ValueType.Object) valueType).getClassName();
-                ClassReader cls = dependencyAnalyzer.getClassSource().get(className);
-                if (cls != null && cls.getParent() != null && receiverNode != null) {
-                    receiverNode.getClassValueNode().propagate(dependencyAnalyzer.getClassType(cls.getParent()));
-                }
-                methodDep.getVariable(0).getClassValueNode().propagate(type);
-                methodDep.getVariable(0).propagate(dependencyAnalyzer.getClassType("java.lang.Class"));
+                methodDep.getVariable(0).propagate(dependencyAnalyzer.getClassLiteralType(type));
             });
         }
 
@@ -588,36 +533,32 @@ class DependencyGraphBuilder {
 
             DependencyNode instanceNode = getNode(instance);
             var receiverNode = receiver != null ? getNode(receiver) : null;
-            receiverNode.propagate(dependencyAnalyzer.getType(ValueType.arrayOf(ValueType.object("java.lang.Class"))));
+            DependencyNode itemNode;
             if (receiverNode != null) {
-                receiverNode.getArrayItem().propagate(dependencyAnalyzer.classType);
+                var array = dependencyAnalyzer.createHeapArrayType(ValueType.object("java.lang.Class"));
+                receiverNode.propagate(array);
+                itemNode = array.getItemNode();
+            } else {
+                itemNode = null;
             }
-            instanceNode.getClassValueNode().addConsumer(type -> {
-                var valueType = type.getValueType();
-                if (!(valueType instanceof ValueType.Object)) {
-                    return;
-                }
-
-                var className = ((ValueType.Object) valueType).getClassName();
-                if (receiverNode != null) {
+            instanceNode.addClassNameConsumer(className -> {
+                if (itemNode != null) {
                     ClassReader cls = dependencyAnalyzer.getClassSource().get(className);
                     if (cls != null) {
                         for (String iface : cls.getInterfaces()) {
-                            receiverNode.getArrayItem().getClassValueNode().propagate(dependencyAnalyzer
-                                    .getClassType(iface));
+                            itemNode.propagate(dependencyAnalyzer.getClassLiteralType(iface));
                         }
                     }
                 }
 
-                methodDep.getVariable(0).propagate(dependencyAnalyzer.getClassType("java.lang.Class"));
-                methodDep.getVariable(0).getClassValueNode().propagate(type);
+                methodDep.getVariable(0).propagate(dependencyAnalyzer.getClassLiteralType(className));
             });
         }
 
         @Override
         public void nullCheck(VariableReader receiver, VariableReader value) {
             super.nullCheck(receiver, value);
-            currentExceptionConsumer.consume(dependencyAnalyzer.getClassType("java.lang.NullPointerException"));
+            currentExceptionConsumer.consume(dependencyAnalyzer.getHeapObjectType("java.lang.NullPointerException"));
         }
 
         @Override

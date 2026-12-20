@@ -18,7 +18,6 @@ package org.teavm.classlib.impl;
 import org.teavm.dependency.AbstractDependencyListener;
 import org.teavm.dependency.DependencyAgent;
 import org.teavm.dependency.MethodDependency;
-import org.teavm.model.ValueType;
 
 public class DeclaringClassDependencyListener extends AbstractDependencyListener {
     @Override
@@ -26,30 +25,20 @@ public class DeclaringClassDependencyListener extends AbstractDependencyListener
         if (method.getReference().getClassName().equals("java.lang.Class")) {
             switch (method.getReference().getName()) {
                 case "getEnclosingClass":
-                    method.getVariable(0).getClassValueNode().addConsumer(t -> {
-                        if (!(t.getValueType() instanceof ValueType.Object)) {
-                            return;
-                        }
-                        var className = ((ValueType.Object) t.getValueType()).getClassName();
+                    method.getVariable(0).addClassNameConsumer(className -> {
                         var cls = agent.getClassSource().get(className);
                         if (cls != null && cls.getOwnerName() != null) {
                             agent.linkClass(cls.getOwnerName());
-                            method.getResult().getClassValueNode().propagate(
-                                    agent.getType(ValueType.object(cls.getOwnerName())));
+                            method.getResult().propagate(agent.getClassLiteralType(cls.getOwnerName()));
                         }
                     });
                     break;
                 case "getDeclaringClass": {
-                    method.getVariable(0).getClassValueNode().addConsumer(t -> {
-                        if (!(t.getValueType() instanceof ValueType.Object)) {
-                            return;
-                        }
-                        var className = ((ValueType.Object) t.getValueType()).getClassName();
+                    method.getVariable(0).addClassNameConsumer(className -> {
                         var cls = agent.getClassSource().get(className);
                         if (cls != null && cls.getDeclaringClassName() != null) {
                             agent.linkClass(cls.getDeclaringClassName());
-                            method.getResult().getClassValueNode().propagate(
-                                    agent.getType(ValueType.object(cls.getDeclaringClassName())));
+                            method.getResult().propagate(agent.getClassLiteralType(cls.getDeclaringClassName()));
                         }
                     });
                     break;

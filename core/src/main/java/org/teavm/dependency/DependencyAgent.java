@@ -52,8 +52,36 @@ public class DependencyAgent implements DependencyInfo, ServiceRepository {
         return analyzer.createNode();
     }
 
-    public DependencyType getType(ValueType valueType) {
-        return analyzer.getType(valueType);
+    public DependencyType.HeapObject getHeapObjectType(String className) {
+        return analyzer.getHeapObjectType(className);
+    }
+
+    public DependencyType.HeapObject getHeapObjectType(ValueType valueType) {
+        return analyzer.getHeapObjectType(valueType);
+    }
+
+    public DependencyType.HeapArray createHeapArrayType(ValueType itemType) {
+        return analyzer.createHeapArrayType(itemType);
+    }
+
+    public DependencyType.HeapArray createHeapArrayType(ValueType itemType, DependencyType... items) {
+        return analyzer.createHeapArrayType(itemType, items);
+    }
+
+    public DependencyType.ClassLiteral getClassLiteralType(String className) {
+        return analyzer.getClassLiteralType(className);
+    }
+
+    public DependencyType.ClassLiteral getClassLiteralType(ValueType classType) {
+        return analyzer.getClassLiteralType(classType);
+    }
+
+    public void propagateComponentType(ValueType.Array arrayType, DependencyNode target) {
+        analyzer.propagateComponentType(arrayType, target);
+    }
+
+    public void propagateSuperclass(ValueType type, DependencyNode target) {
+        analyzer.propagateSuperclass(type, target);
     }
 
     public String generateClassName() {

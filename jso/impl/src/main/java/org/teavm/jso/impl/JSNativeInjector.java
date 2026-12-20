@@ -416,29 +416,29 @@ public class JSNativeInjector implements Injector, DependencyPlugin {
                 }
                 break;
             case "unwrapString":
-                method.getResult().propagate(agent.getType(ValueType.object("java.lang.String")));
+                method.getResult().propagate(agent.getHeapObjectType("java.lang.String"));
                 break;
 
             case "dataToByteArray":
-                method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.BYTE)));
+                method.getResult().propagate(agent.createHeapArrayType(ValueType.BYTE));
                 break;
             case "dataToShortArray":
-                method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.SHORT)));
+                method.getResult().propagate(agent.createHeapArrayType(ValueType.SHORT));
                 break;
             case "dataToCharArray":
-                method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.CHARACTER)));
+                method.getResult().propagate(agent.createHeapArrayType(ValueType.CHARACTER));
                 break;
             case "dataToIntArray":
-                method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.INTEGER)));
+                method.getResult().propagate(agent.createHeapArrayType(ValueType.INTEGER));
                 break;
             case "dataToFloatArray":
-                method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.FLOAT)));
+                method.getResult().propagate(agent.createHeapArrayType(ValueType.FLOAT));
                 break;
             case "dataToDoubleArray":
-                method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.DOUBLE)));
+                method.getResult().propagate(agent.createHeapArrayType(ValueType.DOUBLE));
                 break;
             case "dataToArray":
-                method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.object("java.lang.Object"))));
+                method.getResult().propagate(agent.createHeapArrayType(ValueType.object("java.lang.Object")));
                 break;
         }
     }

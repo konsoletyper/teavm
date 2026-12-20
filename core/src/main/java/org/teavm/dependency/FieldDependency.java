@@ -58,7 +58,7 @@ public class FieldDependency implements FieldDependencyInfo {
     }
 
     public FieldDependency addLocation(CallLocation location) {
-        DefaultCallGraphNode node = value.dependencyAnalyzer.callGraph.getNode(location.getMethod());
+        DefaultCallGraphNode node = value.analyzer.callGraph.getNode(location.getMethod());
         if (locations == null) {
             locations = new LinkedHashSet<>();
         }

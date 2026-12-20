@@ -77,13 +77,13 @@ public class ClassMetadataRequirements {
         MethodDependencyInfo getNameMethod = dependencyInfo.getMethod(GET_NAME_METHOD);
         if (getNameMethod != null) {
             hasName = true;
-            addClassesRequiringName(requirements, getNameMethod.getVariable(0).getClassValueNode().getTypes());
+            addClassesRequiringName(requirements, getNameMethod.getVariable(0).getClassLiterals());
         }
 
         MethodDependencyInfo getSimpleNameMethod = dependencyInfo.getMethod(GET_SIMPLE_NAME_METHOD);
         if (getSimpleNameMethod != null) {
             hasSimpleName = true;
-            var types = getSimpleNameMethod.getVariable(0).getClassValueNode().getTypes();
+            var types = getSimpleNameMethod.getVariable(0).getClassLiterals();
             addClassesRequiringName(requirements, types);
             for (var type : types) {
                 ClassInfo classInfo = requirements.computeIfAbsent(type, k -> new ClassInfo());
@@ -95,7 +95,7 @@ public class ClassMetadataRequirements {
         var getSuperclassMethod = dependencyInfo.getMethod(GET_SUPERCLASS_METHOD);
         if (getSuperclassMethod != null) {
             hasSuperclass = true;
-            var types = getSuperclassMethod.getVariable(0).getClassValueNode().getTypes();
+            var types = getSuperclassMethod.getVariable(0).getClassLiterals();
             for (var type : types) {
                 requirements.computeIfAbsent(type, k -> new ClassInfo()).superclass = true;
             }
@@ -104,7 +104,7 @@ public class ClassMetadataRequirements {
         var isAssignableMethod = dependencyInfo.getMethod(IS_ASSIGNABLE_METHOD);
         if (isAssignableMethod != null) {
             hasIsAssignable = true;
-            var types = isAssignableMethod.getVariable(0).getClassValueNode().getTypes();
+            var types = isAssignableMethod.getVariable(0).getClassLiterals();
             for (var type : types) {
                 requirements.computeIfAbsent(type, k -> new ClassInfo()).isAssignable = true;
             }
@@ -113,7 +113,7 @@ public class ClassMetadataRequirements {
         MethodDependencyInfo getDeclaringClassMethod = dependencyInfo.getMethod(GET_DECLARING_CLASS_METHOD);
         if (getDeclaringClassMethod != null) {
             hasDeclaringClass = true;
-            var types = getDeclaringClassMethod.getVariable(0).getClassValueNode().getTypes();
+            var types = getDeclaringClassMethod.getVariable(0).getClassLiterals();
             for (var type : types) {
                 requirements.computeIfAbsent(type, k -> new ClassInfo()).declaringClass = true;
             }
@@ -122,7 +122,7 @@ public class ClassMetadataRequirements {
         MethodDependencyInfo getEnclosingClassMethod = dependencyInfo.getMethod(GET_ENCLOSING_CLASS_METHOD);
         if (getEnclosingClassMethod != null) {
             hasEnclosingClass = true;
-            var types = getEnclosingClassMethod.getVariable(0).getClassValueNode().getTypes();
+            var types = getEnclosingClassMethod.getVariable(0).getClassLiterals();
             for (var type : types) {
                 requirements.computeIfAbsent(type, k -> new ClassInfo()).enclosingClass = true;
             }
@@ -131,7 +131,7 @@ public class ClassMetadataRequirements {
         var newArrayMethod = dependencyInfo.getMethod(NEW_ARRAY);
         if (newArrayMethod != null) {
             hasArrayNewInstance = true;
-            var types = newArrayMethod.getVariable(1).getClassValueNode().getTypes();
+            var types = newArrayMethod.getVariable(1).getClassLiterals();
             for (var type : types) {
                 requirements.computeIfAbsent(type, k -> new ClassInfo()).newArray = true;
             }
@@ -185,7 +185,7 @@ public class ClassMetadataRequirements {
                 Object[].class));
         if (enumConstantsDep != null && enumConstantsDep.isUsed()) {
             hasEnumConstants = true;
-            var types = enumConstantsDep.getVariable(0).getClassValueNode().getTypes();
+            var types = enumConstantsDep.getVariable(0).getClassLiterals();
             for (var type : types) {
                 requirements.computeIfAbsent(type, k -> new ClassInfo()).enumConstants = true;
             }
@@ -195,7 +195,7 @@ public class ClassMetadataRequirements {
                 Annotation[].class));
         if (getAnnotations != null && getAnnotations.isUsed()) {
             hasGetAnnotations = true;
-            var types = getAnnotations.getVariable(0).getClassValueNode().getTypes();
+            var types = getAnnotations.getVariable(0).getClassLiterals();
             for (var type : types) {
                 requirements.computeIfAbsent(type, k -> new ClassInfo()).annotations = true;
             }
@@ -205,7 +205,7 @@ public class ClassMetadataRequirements {
                 Class[].class));
         if (getInterfaces != null && getInterfaces.isUsed()) {
             hasGetInterfaces = true;
-            var types = getInterfaces.getVariable(0).getClassValueNode().getTypes();
+            var types = getInterfaces.getVariable(0).getClassLiterals();
             for (var type : types) {
                 requirements.computeIfAbsent(type, k -> new ClassInfo()).interfaces = true;
             }
@@ -237,7 +237,7 @@ public class ClassMetadataRequirements {
         var classInit = dependencyInfo.getMethod(new MethodReference(Class.class, "initialize", void.class));
         if (classInit != null && classInit.isUsed()) {
             hasClassInit = true;
-            var types = classInit.getVariable(0).getClassValueNode().getTypes();
+            var types = classInit.getVariable(0).getClassLiterals();
             for (var type : types) {
                 requirements.computeIfAbsent(type, k -> new ClassInfo()).classInit = true;
             }

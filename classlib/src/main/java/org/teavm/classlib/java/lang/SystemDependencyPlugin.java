@@ -16,7 +16,6 @@
 package org.teavm.classlib.java.lang;
 
 import org.teavm.dependency.DependencyAgent;
-import org.teavm.dependency.DependencyNode;
 import org.teavm.dependency.DependencyPlugin;
 import org.teavm.dependency.MethodDependency;
 
@@ -25,14 +24,14 @@ public class SystemDependencyPlugin implements DependencyPlugin {
     public void methodReached(DependencyAgent agent, MethodDependency method) {
         switch (method.getReference().getName()) {
             case "doArrayCopy":
-                reachArrayCopy(method);
+                reachArrayCopy(agent, method);
                 break;
         }
     }
 
-    private void reachArrayCopy(MethodDependency method) {
-        DependencyNode src = method.getVariable(1);
-        DependencyNode dest = method.getVariable(3);
-        src.getArrayItem().connect(dest.getArrayItem());
+    private void reachArrayCopy(DependencyAgent agent, MethodDependency method) {
+        var items = agent.createNode();
+        method.getVariable(1).readArrayItems(items);
+        method.getVariable(3).writeArrayItems(items);
     }
 }

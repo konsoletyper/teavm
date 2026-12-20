@@ -21,7 +21,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -30,7 +29,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.Queue;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.objectweb.asm.tree.ClassNode;
@@ -68,7 +66,6 @@ import org.teavm.vm.spi.ClassFilter;
 import org.teavm.vm.spi.ClassFilterContext;
 
 public abstract class DependencyAnalyzer implements DependencyInfo {
-    private static final int PROPAGATION_STACK_THRESHOLD = 50;
     private static final MethodDescriptor CLINIT_METHOD = new MethodDescriptor("<clinit>", void.class);
     static final boolean shouldLog = System.getProperty("org.teavm.logDependencies", "false").equals("true");
     static final boolean shouldTag = System.getProperty("org.teavm.tagDependencies", "false").equals("true")
@@ -89,13 +86,9 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
     private CachedFunction<String, ClassDependency> classCache;
     private List<DependencyListener> listeners = new ArrayList<>();
     private ServiceRepository services;
-    private Deque<Transition> pendingTransitions = new ArrayDeque<>();
-    private Deque<Runnable> tasks = new ArrayDeque<>();
-    private Queue<Runnable> deferredTasks = new ArrayDeque<>();
     List<DependencyType> types = new ArrayList<>();
-    private Map<ValueType, DependencyType> typeMap = new HashMap<>();
-    private DependencyAnalyzerInterruptor interruptor;
-    private boolean interrupted;
+    private Map<ValueType, DependencyType.HeapObject> objectTypeMap = new HashMap<>();
+    private Map<ValueType, DependencyType.ClassLiteral> classLiteralTypeMap = new HashMap<>();
     private Diagnostics diagnostics;
     DefaultCallGraph callGraph = new DefaultCallGraph();
     private DependencyAgent agent;
@@ -104,6 +97,7 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
     private Map<ValueType, DependencyTypeFilter> superClassFilters = new HashMap<>();
     private List<DependencyNode> allNodes = new ArrayList<>();
     private ClassHierarchy classHierarchy;
+    private ArrayDeque<Runnable> deferredTasks = new ArrayDeque<>();
     IncrementalCache incrementalCache = new IncrementalCache();
     boolean asyncSupported;
     boolean arrayBoundsChecked;
@@ -111,9 +105,13 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
     boolean divisionChecked;
     private ReferenceCache referenceCache;
     private Set<String> generatedClassNames = new HashSet<>();
-    DependencyType classType;
     private List<ClassFilter> classFilters = new ArrayList<>();
-    boolean merging;
+    private boolean fixedPointReached;
+    private List<DependencyNode> orderedNodes = new ArrayList<>();
+    private List<DependencyNode> startNodesInCurrentTurn = new ArrayList<>();
+    private List<DependencyNode> nextStartNodes = new ArrayList<>();
+    private DependencyAnalyzerInterruptor interruptor;
+    private boolean interrupted;
     private ExtensionEnvironmentImpl extensionEnv;
 
     DependencyAnalyzer(ClassReaderSource classSource, ResourceProvider resourceProvider, ClassLoader classLoader,
@@ -136,14 +134,13 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
             }
             FieldDependency node = createFieldNode(preimage, field);
             if (field != null && field.getInitialValue() instanceof String) {
-                node.getValue().propagate(getType(ValueType.object("java.lang.String")));
+                node.getValue().propagate(getHeapObjectType("java.lang.String"));
             }
             return node;
         });
 
         classCache = new CachedFunction<>(this::createClassDependency);
 
-        classType = getClassType("java.lang.Class");
         extensionEnv = new ExtensionEnvironmentImpl(resourceProvider, classHierarchy, classLoader, diagnostics,
                 properties);
     }
@@ -205,18 +202,73 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
         return resourceProvider;
     }
 
-    public DependencyType getType(ValueType valueType) {
-        DependencyType type = typeMap.get(valueType);
+    public DependencyType.HeapObject getHeapObjectType(String valueType) {
+        return getHeapObjectType(ValueType.object(valueType));
+    }
+
+    public DependencyType.HeapObject getHeapObjectType(ValueType valueType) {
+        if (valueType.isObject("java.lang.Class")) {
+            throw new IllegalArgumentException("Class values must be represented by class literals");
+        }
+        var type = objectTypeMap.get(valueType);
         if (type == null) {
-            type = new DependencyType(valueType, types.size());
+            type = new DependencyType.HeapObject(types.size(), valueType);
             types.add(type);
-            typeMap.put(valueType, type);
+            objectTypeMap.put(valueType, type);
         }
         return type;
     }
 
-    public DependencyType getClassType(String className) {
-        return getType(ValueType.object(className));
+    DependencyType.HeapObject findHeapObjectType(ValueType valueType) {
+        return objectTypeMap.get(valueType);
+    }
+
+    public DependencyType.HeapArray createHeapArrayType(ValueType itemType) {
+        var arrayType = (ValueType.Array) ArrayDegreeLimit.apply(ValueType.arrayOf(itemType));
+        var type = new DependencyType.HeapArray(types.size(), arrayType, this);
+        types.add(type);
+        return type;
+    }
+
+    public DependencyType.HeapArray createHeapArrayType(ValueType itemType, DependencyType... items) {
+        var type = createHeapArrayType(itemType);
+        for (var item : items) {
+            type.getItemNode().propagate(item);
+        }
+        return type;
+    }
+
+    public DependencyType.ClassLiteral getClassLiteralType(String literalType) {
+        return getClassLiteralType(ValueType.object(literalType));
+    }
+
+    public DependencyType.ClassLiteral getClassLiteralType(ValueType literalType) {
+        literalType = ArrayDegreeLimit.apply(literalType);
+        var type = classLiteralTypeMap.get(literalType);
+        if (type == null) {
+            type = new DependencyType.ClassLiteral(types.size(), literalType);
+            types.add(type);
+            classLiteralTypeMap.put(literalType, type);
+        }
+        return type;
+    }
+
+    public void propagateComponentType(ValueType.Array arrayType, DependencyNode target) {
+        target.propagate(getClassLiteralType(arrayType.getItemType()));
+        if (ArrayDegreeLimit.isReached(arrayType)) {
+            target.propagate(getClassLiteralType(arrayType));
+        }
+    }
+
+    public void propagateSuperclass(ValueType type, DependencyNode target) {
+        if (type instanceof ValueType.Array) {
+            target.propagate(getClassLiteralType("java.lang.Object"));
+        } else if (type instanceof ValueType.Object objectType) {
+            var cls = agentClassSource.get(objectType.getClassName());
+            if (cls != null && cls.getParent() != null) {
+                target.propagate(getClassLiteralType(cls.getParent()));
+            }
+        }
     }
 
     public DependencyNode createNode() {
@@ -307,13 +359,11 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
 
             dep.used = false;
             lock(dep, false);
-            deferredTasks.add(() -> {
+            defer(() -> {
                 classSource.use(dep.method.getReference());
                 processMethod(dep);
                 dep.used = true;
             });
-
-            processQueue();
         }
     }
 
@@ -325,102 +375,6 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
 
     public void addClassTransformer(ClassHolderTransformer transformer) {
         classSource.addTransformer(transformer);
-    }
-
-    private int propagationDepth;
-
-    void schedulePropagation(DependencyConsumer consumer, DependencyType type) {
-        if (!filterType(type.getValueType())) {
-            return;
-        }
-        if (propagationDepth < PROPAGATION_STACK_THRESHOLD) {
-            ++propagationDepth;
-            consumer.consume(type);
-            --propagationDepth;
-        } else {
-            tasks.add(() -> consumer.consume(type));
-        }
-    }
-
-    void schedulePropagation(Transition consumer, DependencyType type) {
-        if (!consumer.destination.filter(type)) {
-            return;
-        }
-        if (!filterType(type.getValueType())) {
-            return;
-        }
-
-        if (consumer.pendingTypes == null && propagationDepth < PROPAGATION_STACK_THRESHOLD
-                && consumer.pointsToDomainOrigin() && consumer.destination.propagateCount < 20) {
-            ++propagationDepth;
-            consumer.consume(type);
-            --propagationDepth;
-        } else {
-            if (consumer.pendingTypes == null) {
-                pendingTransitions.add(consumer);
-                consumer.pendingTypes = new PendingTypes();
-            }
-            // A node's types only grow, so consume would reject this type anyway. The transition is still
-            // queued as before, which keeps the order of the analysis and therefore the output unchanged
-            if (!consumer.destination.hasType(type)) {
-                consumer.pendingTypes.add(type.index);
-            }
-        }
-    }
-
-    void schedulePropagation(Transition consumer, DependencyType[] types) {
-        if (types.length == 0) {
-            return;
-        }
-        if (types.length == 1) {
-            schedulePropagation(consumer, types[0]);
-            return;
-        }
-
-        if (consumer.pendingTypes == null && propagationDepth < PROPAGATION_STACK_THRESHOLD
-                && consumer.pointsToDomainOrigin() && consumer.destination.propagateCount < 20) {
-            ++propagationDepth;
-            consumer.consume(types);
-            --propagationDepth;
-        } else {
-            if (consumer.pendingTypes == null) {
-                pendingTransitions.add(consumer);
-                consumer.pendingTypes = new PendingTypes();
-            }
-            for (DependencyType type : types) {
-                if (!consumer.destination.hasType(type)) {
-                    consumer.pendingTypes.add(type.index);
-                }
-            }
-        }
-    }
-
-    void schedulePropagation(DependencyConsumer consumer, DependencyType[] types) {
-        if (types.length == 0) {
-            return;
-        }
-        if (types.length == 1) {
-            schedulePropagation(consumer, types[0]);
-            return;
-        }
-
-        if (propagationDepth < PROPAGATION_STACK_THRESHOLD) {
-            ++propagationDepth;
-            for (DependencyType type : types) {
-                if (filterType(type.getValueType())) {
-                    consumer.consume(type);
-                }
-            }
-            --propagationDepth;
-        } else {
-            tasks.add(() -> {
-                for (DependencyType type : types) {
-                    if (filterType(type.getValueType())) {
-                        consumer.consume(type);
-                    }
-                }
-            });
-        }
     }
 
     boolean filterType(ValueType type) {
@@ -435,7 +389,8 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
     };
 
     public void defer(Runnable task) {
-        deferredTasks.add(task);
+        deferredTasks.addLast(task);
+        fixedPointReached = false;
     }
 
     public ClassDependency linkClass(String className) {
@@ -446,7 +401,7 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
         if (!dep.activated) {
             dep.activated = true;
             if (!dep.isMissing()) {
-                deferredTasks.add(() -> {
+                defer(() -> {
                     for (DependencyListener listener : listeners) {
                         listener.classReached(agent, className);
                     }
@@ -506,7 +461,7 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
         ClassReader reader = cls.getClassReader();
         MethodReader method = reader.getMethod(CLINIT_METHOD);
         if (method != null) {
-            deferredTasks.add(() -> {
+            defer(() -> {
                 MethodDependency initMethod = linkMethod(method.getReference());
                 if (location != null) {
                     initMethod.addLocation(location);
@@ -536,7 +491,7 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
         MethodDependency dep = new MethodDependency(this, parameterNodes, paramCount, resultNode, thrown,
                 method, methodRef);
         if (method != null) {
-            deferredTasks.add(() -> linkClass(dep.getMethod().getOwnerName())
+            defer(() -> linkClass(dep.getMethod().getOwnerName())
                     .initClass(new CallLocation(dep.getMethod().getReference())));
         }
         return dep;
@@ -550,13 +505,9 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
 
     abstract DependencyNode createFieldNode(FieldReference field, ValueType type);
 
-    abstract DependencyNode createArrayItemNode(DependencyNode parent);
-
-    abstract DependencyNode createClassValueNode(int degree, DependencyNode parent);
-
     void scheduleMethodAnalysis(MethodDependency dep) {
         classSource.use(dep.getReference());
-        deferredTasks.add(() -> processMethod(dep));
+        defer(() -> processMethod(dep));
     }
 
     @Override
@@ -692,50 +643,146 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
         return result;
     }
 
-    private void processQueue() {
-        if (interrupted) {
-            return;
-        }
-        while (!deferredTasks.isEmpty() || !tasks.isEmpty() || !pendingTransitions.isEmpty()) {
-            while (true) {
-                processNodeToNodeTransitionQueue();
-                if (tasks.isEmpty()) {
-                    break;
-                }
-                while (!tasks.isEmpty()) {
-                    tasks.remove().run();
-                }
-                if (interruptor != null && !interruptor.shouldContinue()) {
-                    interrupted = true;
-                    return;
-                }
-            }
-
-            propagationDepth = PROPAGATION_STACK_THRESHOLD;
+    private void processUntilFixedPointReached() {
+        do {
+            fixedPointReached = true;
             while (!deferredTasks.isEmpty()) {
-                deferredTasks.remove().run();
+                var task = deferredTasks.removeFirst();
+                task.run();
             }
-            propagationDepth = 0;
+            orderNodes();
+            settleTransitions();
+            propagateInOrder();
+            resetOrdering();
+            if (interruptor != null && !interruptor.shouldContinue()) {
+                interrupted = true;
+                return;
+            }
+        } while (!fixedPointReached);
+    }
+
+    void addStartNode(DependencyNode node) {
+        if (!node.scheduledAsStartNode) {
+            node.scheduledAsStartNode = true;
+            nextStartNodes.add(node);
+            fixedPointReached = false;
         }
     }
 
-    private void processNodeToNodeTransitionQueue() {
-        while (!pendingTransitions.isEmpty()) {
-            Transition transition = pendingTransitions.remove();
-            PendingTypes pendingTypes = transition.pendingTypes;
-            transition.pendingTypes = null;
-            // PendingTypes returns indices in ascending order, which keeps analysis deterministic
-            int[] indexes = pendingTypes.toArray();
-            if (indexes.length == 1) {
-                transition.consume(types.get(indexes[0]));
-            } else {
-                DependencyType[] typesToPropagate = new DependencyType[indexes.length];
-                for (int i = 0; i < indexes.length; ++i) {
-                    typesToPropagate[i] = types.get(indexes[i]);
-                }
-                transition.consume(typesToPropagate);
+    private void orderNodes() {
+        startNodesInCurrentTurn = nextStartNodes;
+        nextStartNodes = new ArrayList<>();
+        var stack = new ArrayDeque<DependencyNode>();
+        for (var node : startNodesInCurrentTurn) {
+            node.scheduledAsStartNode = false;
+            node.orderingState = 0;
+            stack.push(node);
+        }
+        while (!stack.isEmpty()) {
+            var node = stack.pop();
+            switch (node.orderingState) {
+                case 0:
+                    node.orderingState = 1;
+                    stack.push(node);
+                    if (node.transitionList != null) {
+                        for (var cursor : node.transitionList) {
+                            var successor = cursor.value.destination;
+                            if (successor.orderingState == 0) {
+                                stack.push(successor);
+                            }
+                        }
+                    }
+                    break;
+                case 1:
+                    node.orderingState = 2;
+                    orderedNodes.add(node);
+                    break;
+                case 2:
+                    break;
             }
         }
+        Collections.reverse(orderedNodes);
+        for (var i = 0; i < orderedNodes.size(); ++i) {
+            orderedNodes.get(i).orderingIndex = i;
+        }
+    }
+
+    private void settleTransitions() {
+        currentPropagationIndex = -1;
+        for (var node : startNodesInCurrentTurn) {
+            if (node.transitionList != null) {
+                for (var i = 0; i < node.transitionList.size(); ++i) {
+                    var transition = node.transitionList.get(i);
+                    if (transition.settled || transition.source.typeSet == null) {
+                        continue;
+                    }
+                    transition.settled = true;
+                    transition.destination.addPendingTypes(transition.source.typeSet);
+                }
+            }
+            settleConsumers(node);
+        }
+    }
+
+    private void settleConsumers(DependencyNode node) {
+        if (node.consumers == null) {
+            return;
+        }
+        var end = node.consumers.size();
+        if (node.settledConsumerCount == end) {
+            return;
+        }
+        if (node.typeSet != null) {
+            var types = node.typeSet.getTypes();
+            for (var i = node.settledConsumerCount; i < end; ++i) {
+                var consumer = node.consumers.get(i);
+                for (var type : types) {
+                    consumer.consume(type);
+                }
+            }
+        }
+        node.settledConsumerCount = end;
+    }
+
+    int currentPropagationIndex = -1;
+    boolean hasChangedDuringOrderedPropagation;
+
+    private void propagateInOrder() {
+        do {
+            hasChangedDuringOrderedPropagation = false;
+            for (var node : orderedNodes) {
+                currentPropagationIndex = node.orderingIndex;
+                var types = node.takePendingTypes();
+                if (types == null) {
+                    continue;
+                }
+                if (node.transitionList != null) {
+                    for (var i = 0; i < node.transitionList.size(); ++i) {
+                        node.transitionList.get(i).destination.addPendingTypes(types);
+                    }
+                }
+                node.addPersistentTypes(types);
+                if (node.consumers != null) {
+                    var consumerCount = node.settledConsumerCount;
+                    var typeArray = types.getTypes();
+                    for (var i = 0; i < consumerCount; ++i) {
+                        var consumer = node.consumers.get(i);
+                        for (var type : typeArray) {
+                            consumer.consume(type);
+                        }
+                    }
+                }
+            }
+        } while (hasChangedDuringOrderedPropagation);
+        currentPropagationIndex = -1;
+    }
+
+    private void resetOrdering() {
+        for (var node : orderedNodes) {
+            node.orderingState = 0;
+        }
+        orderedNodes.clear();
+        startNodesInCurrentTurn.clear();
     }
 
     public void initDependencies() {
@@ -746,16 +793,17 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
 
     public void processDependencies() {
         interrupted = false;
-        processQueue();
+        processUntilFixedPointReached();
         if (!interrupted) {
             completing = true;
             lock();
-            for (DependencyListener listener : listeners) {
+            for (var listener : listeners) {
                 listener.completing(agent);
             }
+            processUntilFixedPointReached();
         }
 
-        for (DependencyListener listener : listeners) {
+        for (var listener : listeners) {
             listener.complete();
         }
 
@@ -768,8 +816,8 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
         List<ReportEntry> report = new ArrayList<>();
         int domainCount = 0;
         for (DependencyNode node : allNodes) {
-            String tag = node.tag + "";
-            if (node.typeSet != null && node.typeSet.origin == node) {
+            String tag = String.valueOf(node.tag);
+            if (node.typeSet != null) {
                 ++domainCount;
                 tag += "{*}";
             }
@@ -787,19 +835,13 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
 
     public void cleanup(ClassSourcePacker classSourcePacker) {
         for (DependencyNode node : allNodes) {
-            node.followers = null;
+            node.consumers = null;
             node.transitions = null;
             node.transitionList = null;
             node.method = null;
         }
 
-        for (DependencyNode node : allNodes) {
-            if (node.typeSet != null) {
-                node.typeSet.cleanup();
-            }
-        }
-
-        for (Map<?, MethodDependency> map : methodCache.values()) {
+        for (var map : methodCache.values()) {
             for (MethodDependency methodDependency : map.values()) {
                 methodDependency.locationListeners = null;
                 methodDependency.locations = null;
@@ -913,18 +955,29 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
         return incrementalCache;
     }
 
+    DependencyNode createArrayItemNode(ValueType.Array arrayType) {
+        var node = createNode(arrayType.getItemType());
+        if (ArrayDegreeLimit.isReached(arrayType)) {
+            var itemFilter = getSuperClassFilter(arrayType.getItemType());
+            var deepItemFilter = getSuperClassFilter(arrayType);
+            node.setFilter(type -> itemFilter.match(type) || deepItemFilter.match(type));
+        }
+        return node;
+    }
+
     DependencyTypeFilter getSuperClassFilter(ValueType superType) {
+        superType = ArrayDegreeLimit.apply(superType);
         DependencyTypeFilter result = superClassFilters.get(superType);
         if (result == null) {
-            if (superType instanceof ValueType.Array) {
-                var superArray = (ValueType.Array) superType;
-                if (superArray.getItemType() instanceof ValueType.Primitive) {
-                    result = new ExactTypeFilter(getType(superType));
+            if (superType instanceof ValueType.Array superArray) {
+                if (ArrayDegreeLimit.isReached(superType)) {
+                    result = new DeepArrayFilter(this, superType);
+                } else if (superArray.getItemType() instanceof ValueType.Primitive) {
+                    result = new ExactTypeFilter(getHeapObjectType(superType));
                 } else {
                     result = new SuperArrayFilter(this, getSuperClassFilter(superArray.getItemType()));
                 }
-            } else if (superType instanceof ValueType.Object) {
-                var superClass = (ValueType.Object) superType;
+            } else if (superType instanceof ValueType.Object superClass) {
                 if (superClass.getClassName().equals("java.lang.Object")) {
                     result = t -> true;
                 } else {
@@ -1000,6 +1053,4 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
         boolean noCache;
         Set<String> dependencies;
     }
-
-    abstract boolean domainOptimizationEnabled();
 }

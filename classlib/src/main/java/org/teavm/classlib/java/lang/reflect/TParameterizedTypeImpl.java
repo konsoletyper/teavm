@@ -17,6 +17,7 @@ package org.teavm.classlib.java.lang.reflect;
 
 import java.util.Arrays;
 import java.util.Objects;
+import org.teavm.classlib.java.lang.TClass;
 import org.teavm.runtime.reflect.ParameterizedTypeInfo;
 
 class TParameterizedTypeImpl implements TParameterizedType {
@@ -83,9 +84,9 @@ class TParameterizedTypeImpl implements TParameterizedType {
         var sb = new StringBuilder();
         var ownerType = getOwnerType();
         if (ownerType != null) {
-            sb.append(ownerType.getTypeName()).append("$").append(info.rawType().classObject().getSimpleName());
+            sb.append(ownerType.getTypeName()).append("$").append(((TClass<?>) getRawType()).getSimpleName());
         } else {
-            sb.append(info.rawType().classObject().getName());
+            sb.append(getRawType().getTypeName());
         }
         if (args.length > 0) {
             sb.append('<').append(args[0].getTypeName());

@@ -27,9 +27,6 @@ import org.teavm.model.ValueType;
 import org.teavm.parsing.resource.ResourceProvider;
 
 public class PreciseDependencyAnalyzer extends DependencyAnalyzer {
-    private DependencyNode allArrayItemsNode;
-    private static final int DEGREE_THRESHOLD = 2;
-
     public PreciseDependencyAnalyzer(ClassReaderSource classSource, ResourceProvider resourceProvider,
             ClassLoader classLoader, ServiceRepository services, Diagnostics diagnostics,
             ReferenceCache referenceCache, String[] platformTags, Supplier<Properties> properties) {
@@ -80,48 +77,6 @@ public class PreciseDependencyAnalyzer extends DependencyAnalyzer {
             node.setTag(field.getClassName() + "#" + field.getFieldName());
         }
         return node;
-    }
-
-    @Override
-    DependencyNode createArrayItemNode(DependencyNode parent) {
-        ValueType itemTypeFilter = parent.typeFilter instanceof ValueType.Array
-                ? ((ValueType.Array) parent.typeFilter).getItemType()
-                : null;
-        DependencyNode node;
-        if (parent.degree > DEGREE_THRESHOLD) {
-            if (allArrayItemsNode == null) {
-                allArrayItemsNode = createNode(null);
-                if (DependencyAnalyzer.shouldTag) {
-                    allArrayItemsNode.tag = "<any array item>";
-                }
-            }
-            node = allArrayItemsNode;
-        } else {
-            node = createNode(itemTypeFilter);
-            node.degree = parent.degree + 1;
-            node.method = parent.method;
-            if (DependencyAnalyzer.shouldTag) {
-                node.tag = parent.tag + "[";
-            }
-        }
-        return node;
-    }
-
-    @Override
-    DependencyNode createClassValueNode(int degree, DependencyNode parent) {
-        DependencyNode node = createNode();
-        node.degree = degree;
-        node.classValueNode = node;
-        node.classNodeParent = parent;
-        if (DependencyAnalyzer.shouldTag) {
-            node.tag = parent.tag + "@";
-        }
-        return node;
-    }
-
-    @Override
-    boolean domainOptimizationEnabled() {
-        return true;
     }
 
     @Override

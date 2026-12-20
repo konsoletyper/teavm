@@ -71,20 +71,20 @@ public class WasmGCDependencies {
                 .use();
         analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "setToStringArray", String[].class,
                         int.class, String.class, void.class))
-                .propagate(1, analyzer.getType(ValueType.arrayOf(ValueType.object("java.lang.String"))))
-                .propagate(3, analyzer.getClassType("java.lang.String"))
+                .propagate(1, analyzer.createHeapArrayType(ValueType.object("java.lang.String")))
+                .propagate(3, analyzer.getHeapObjectType("java.lang.String"))
                 .use();
         analyzer.linkMethod(new MethodReference(StringBuilder.class, "append", char.class, StringBuilder.class))
-                .propagate(0, analyzer.getClassType("java.lang.StringBuilder"))
+                .propagate(0, analyzer.getHeapObjectType("java.lang.StringBuilder"))
                 .use();
         analyzer.linkMethod(new MethodReference(StringBuilder.class, "toString", String.class))
-                .propagate(0, analyzer.getClassType("java.lang.StringBuilder"))
+                .propagate(0, analyzer.getHeapObjectType("java.lang.StringBuilder"))
                 .use();
         analyzer.linkMethod(new MethodReference(String.class, "length", int.class))
-                .propagate(0, analyzer.getClassType("java.lang.String"))
+                .propagate(0, analyzer.getHeapObjectType("java.lang.String"))
                 .use();
         analyzer.linkMethod(new MethodReference(String.class, "charAt", int.class, char.class))
-                .propagate(0, analyzer.getClassType("java.lang.String"))
+                .propagate(0, analyzer.getHeapObjectType("java.lang.String"))
                 .use();
     }
 
@@ -172,7 +172,7 @@ public class WasmGCDependencies {
 
     private void contributeRuntimeAsync() {
         var fiberCall = analyzer.linkMethod(FIBER_CALL);
-        fiberCall.propagate(1, analyzer.getType(FIBER_CALL.parameterType(0)));
+        fiberCall.propagate(1, analyzer.getHeapObjectType(FIBER_CALL.parameterType(0)));
         fiberCall.use();
         analyzer.linkMethod(new MethodReference(Object.class, "monitorEnter", Object.class, void.class)).use();
         analyzer.linkMethod(new MethodReference(Object.class, "monitorExit", Object.class, void.class)).use();

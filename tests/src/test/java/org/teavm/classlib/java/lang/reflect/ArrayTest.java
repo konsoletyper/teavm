@@ -17,9 +17,12 @@ package org.teavm.classlib.java.lang.reflect;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.teavm.junit.EachTestCompiledSeparately;
 import org.teavm.junit.TeaVMTest;
@@ -98,4 +101,108 @@ public class ArrayTest {
         }
     }
 
+    @Test
+    public void createsDeepArray() {
+        var array = (Shape[][][][]) Array.newInstance(Shape[][][].class, 1);
+        array[0] = new Shape[][][] { { { new Square() } } };
+        assertEquals("square", array[0][0][0][0].name());
+        assertEquals(Shape[][][][].class, array.getClass());
+    }
+
+    @Test
+    public void growsArrayDegreeInLoop() {
+        Object array = new Shape[] { new Circle() };
+        for (var i = 0; i < 6; ++i) {
+            var next = Array.newInstance(array.getClass(), 1);
+            Array.set(next, 0, array);
+            array = next;
+        }
+        assertEquals(Shape[][][][][][][].class, array.getClass());
+        assertEquals("circle", ((Shape[][][][][][][]) array)[0][0][0][0][0][0][0].name());
+        while (array instanceof Object[]) {
+            array = ((Object[]) array)[0];
+        }
+        assertEquals("circle", ((Shape) array).name());
+    }
+
+    @Test
+    public void readsItemsOfDeepArrayCreatedByInstruction() {
+        var array = new Shape[1][1][1][1][1][1];
+        array[0][0][0][0][0][0] = new Triangle();
+        assertEquals("triangle", array[0][0][0][0][0][0].name());
+        var copy = array.clone();
+        assertEquals("triangle", copy[0][0][0][0][0][0].name());
+    }
+
+    @Test
+    public void castsDeepArrays() {
+        Object array = Array.newInstance(String[][][][].class, 1);
+        assertTrue(castFails(() -> {
+            var result = (String[][][][]) array;
+            return result.length;
+        }));
+        assertFalse(castFails(() -> ((String[][][][][]) array).length));
+        assertFalse(castFails(() -> ((Object[][][][]) array).length));
+
+        Object intArray = new int[1][1][1][1][1];
+        assertFalse(castFails(() -> ((Object[][][][]) intArray).length));
+        assertTrue(castFails(() -> ((Object[][][][][]) intArray).length));
+
+        Object deeperArray = Array.newInstance(array.getClass(), 1);
+        assertFalse(castFails(() -> ((String[][][][][][]) deeperArray).length));
+    }
+
+    @Test
+    public void getsComponentTypeOfDeepArray() {
+        Class<?> cls = new Shape[0][][][][][].getClass();
+        for (var i = 0; i < 2; ++i) {
+            cls = cls.getComponentType();
+        }
+        assertEquals(Shape[][][][].class, cls);
+        var array = (Object[]) Array.newInstance(cls, 1);
+        array[0] = new Shape[][][][] { { { { new Hexagon() } } } };
+        assertEquals("hexagon", ((Shape[][][][][]) array)[0][0][0][0][0].name());
+        assertEquals(Shape[][][][][].class, array.getClass());
+    }
+
+    private static boolean castFails(Supplier<Integer> cast) {
+        try {
+            assertEquals(1, cast.get());
+            return false;
+        } catch (ClassCastException e) {
+            return true;
+        }
+    }
+
+    interface Shape {
+        String name();
+    }
+
+    static class Square implements Shape {
+        @Override
+        public String name() {
+            return "square";
+        }
+    }
+
+    static class Circle implements Shape {
+        @Override
+        public String name() {
+            return "circle";
+        }
+    }
+
+    static class Triangle implements Shape {
+        @Override
+        public String name() {
+            return "triangle";
+        }
+    }
+
+    static class Hexagon implements Shape {
+        @Override
+        public String name() {
+            return "hexagon";
+        }
+    }
 }

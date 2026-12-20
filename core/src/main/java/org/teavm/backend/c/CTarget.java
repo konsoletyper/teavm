@@ -419,8 +419,8 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
 
         var startMain = dependencyAnalyzer.linkMethod(new MethodReference(CFiber.class, "startMain", String[].class,
                 void.class));
-        startMain.propagate(0, String[].class);
-        startMain.getVariable(0).getArrayItem().propagate(dependencyAnalyzer.getType(ValueType.parse(String.class)));
+        startMain.propagate(1, dependencyAnalyzer.createHeapArrayType(ValueType.object("java.lang.String"),
+                dependencyAnalyzer.getHeapObjectType("java.lang.String")));
         startMain.use();
 
         dependencyAnalyzer.linkMethod(new MethodReference(Object.class, "monitorEnter", Object.class, void.class))

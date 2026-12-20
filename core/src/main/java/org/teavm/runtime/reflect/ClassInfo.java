@@ -133,6 +133,10 @@ public final class ClassInfo extends ReflectionInfo {
     @Intrinsified
     public static native boolean hasNext();
 
+    /**
+     * Dependency analysis does not know which class this method returns. Methods, that return or use the result,
+     * must get corresponding class literals from a dependency listener.
+     */
     @Intrinsified
     public native Class<?> classObject();
 }

@@ -18,15 +18,13 @@ package org.teavm.dependency;
 import org.teavm.model.ValueType;
 
 public interface ValueDependencyInfo {
+    DependencyType[] getValues();
+
     ValueType[] getTypes();
 
     boolean hasType(ValueType type);
 
     boolean hasMoreTypesThan(int limit);
 
-    boolean hasArrayType();
-
-    ValueDependencyInfo getArrayItem();
-
-    ValueDependencyInfo getClassValueNode();
+    ValueType[] getClassLiterals();
 }

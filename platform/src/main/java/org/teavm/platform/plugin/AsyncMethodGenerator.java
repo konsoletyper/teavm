@@ -32,7 +32,6 @@ import org.teavm.model.ElementModifier;
 import org.teavm.model.MethodDescriptor;
 import org.teavm.model.MethodReader;
 import org.teavm.model.MethodReference;
-import org.teavm.model.ValueType;
 
 public class AsyncMethodGenerator implements Generator, DependencyPlugin, MethodContributor {
     private static final MethodDescriptor completeMethod = new MethodDescriptor("complete", Object.class, void.class);
@@ -79,14 +78,13 @@ public class AsyncMethodGenerator implements Generator, DependencyPlugin, Method
         for (int i = 0; i <= paramCount; ++i) {
             method.getVariable(i).connect(asyncMethod.getVariable(i));
         }
-        asyncMethod.getVariable(paramCount + 1).propagate(agent.getType(ValueType.object(
-                AsyncCallbackWrapper.class.getName())));
+        asyncMethod.getVariable(paramCount + 1).propagate(agent.getHeapObjectType(
+                AsyncCallbackWrapper.class.getName()));
 
         MethodDependency completeMethod = agent.linkMethod(
                 new MethodReference(AsyncCallbackWrapper.class, "complete", Object.class, void.class));
         if (method.getResult() != null) {
-            completeMethod.getVariable(1).connect(method.getResult(), type -> agent.getClassHierarchy()
-                    .isSuperType(ref.getReturnType(), type.getValueType(), false));
+            completeMethod.getVariable(1).connect(method.getResult());
         }
         completeMethod.use();
 

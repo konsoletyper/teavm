@@ -24,13 +24,16 @@ import com.carrotsearch.hppc.cursors.IntCursor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.teavm.common.Graph;
 import org.teavm.common.GraphBuilder;
 import org.teavm.common.GraphUtils;
 import org.teavm.common.IntegerArray;
+import org.teavm.dependency.ArrayDegreeLimit;
 import org.teavm.dependency.DependencyInfo;
+import org.teavm.dependency.DependencyType;
 import org.teavm.dependency.FieldDependencyInfo;
 import org.teavm.dependency.MethodDependencyInfo;
 import org.teavm.dependency.ValueDependencyInfo;
@@ -136,15 +139,7 @@ public class ClassInference {
         for (int i = 0; i <= methodReference.parameterCount(); ++i) {
             ValueDependencyInfo paramDep = thisMethodDep.getVariable(i);
             if (paramDep != null) {
-                int degree = 0;
-                while (degree <= MAX_DEGREE) {
-                    addTypesFrom(i, degree, paramDep);
-                    if (!paramDep.hasArrayType()) {
-                        break;
-                    }
-                    paramDep = paramDep.getArrayItem();
-                    degree++;
-                }
+                readValue(paramDep, i);
             }
         }
 
@@ -556,7 +551,7 @@ public class ClassInference {
                     }
                     var type = typeList.get(cursor.value);
 
-                    if (hierarchy.isSuperType(cast.targetType, type, false) && targetTypes.add(cursor.value)) {
+                    if (canCast(cast.targetType, type) && targetTypes.add(cursor.value)) {
                         changed = true;
                         nodeChanged[toNode] = true;
                         if (targetTypes.size() > overflowLimit) {
@@ -568,6 +563,12 @@ public class ClassInference {
                 }
             }
         }
+    }
+
+    private boolean canCast(ValueType targetType, ValueType type) {
+        return ArrayDegreeLimit.isReached(targetType) && ArrayDegreeLimit.isReached(type)
+                ? ArrayDegreeLimit.canBeSubtype(hierarchy, targetType, type)
+                : hierarchy.isSuperType(targetType, type, false);
     }
 
     private void propagateAlongVirtualCalls(Program program) {
@@ -641,10 +642,10 @@ public class ClassInference {
             return;
         }
         if (callSite.receiver >= 0) {
-            readValue(methodDep.getResult(), program.variableAt(callSite.receiver));
+            readValue(methodDep.getResult(), callSite.receiver);
         }
         for (int i = 0; i < callSite.arguments.length; ++i) {
-            writeValue(methodDep.getVariable(i + 1), program.variableAt(callSite.arguments[i]));
+            writeValue(methodDep.getVariable(i + 1), callSite.arguments[i]);
         }
 
         for (var thrownType : methodDep.getThrown().getTypes()) {
@@ -828,14 +829,14 @@ public class ClassInference {
         public void visit(GetFieldInstruction insn) {
             FieldDependencyInfo fieldDep = dependencyInfo.getField(insn.getField());
             ValueDependencyInfo valueDep = fieldDep.getValue();
-            readValue(valueDep, insn.getReceiver());
+            readValue(valueDep, insn.getReceiver().getIndex());
         }
 
         @Override
         public void visit(PutFieldInstruction insn) {
             FieldDependencyInfo fieldDep = dependencyInfo.getField(insn.getField());
             ValueDependencyInfo valueDep = fieldDep.getValue();
-            writeValue(valueDep, insn.getValue());
+            writeValue(valueDep, insn.getValue().getIndex());
         }
 
         @Override
@@ -861,13 +862,7 @@ public class ClassInference {
         @Override
         public void visit(ExitInstruction insn) {
             if (insn.getValueToReturn() != null) {
-                ValueDependencyInfo resultDependency = thisMethodDep.getResult();
-                int resultDegree = 0;
-                while (resultDependency.hasArrayType() && resultDegree <= MAX_DEGREE) {
-                    resultDependency = resultDependency.getArrayItem();
-                    addTypesFrom(insn.getValueToReturn().getIndex(), resultDegree, resultDependency);
-                    ++resultDegree;
-                }
+                writeValue(thisMethodDep.getResult(), insn.getValueToReturn().getIndex());
             }
         }
 
@@ -902,11 +897,11 @@ public class ClassInference {
             MethodDependencyInfo methodDep = dependencyInfo.getMethod(insn.getMethod());
             if (methodDep != null) {
                 if (insn.getReceiver() != null) {
-                    readValue(methodDep.getResult(), insn.getReceiver());
+                    readValue(methodDep.getResult(), insn.getReceiver().getIndex());
                 }
 
                 for (int i = 0; i < insn.getArguments().size(); ++i) {
-                    writeValue(methodDep.getVariable(i + 1), insn.getArguments().get(i));
+                    writeValue(methodDep.getVariable(i + 1), insn.getArguments().get(i).getIndex());
                 }
 
                 for (var type : methodDep.getThrown().getTypes()) {
@@ -930,24 +925,38 @@ public class ClassInference {
         int block;
     }
 
-    void readValue(ValueDependencyInfo valueDep, Variable receiver) {
-        int depth = 0;
-        boolean hasArrayType;
-        do {
-            addTypesFrom(receiver.getIndex(), depth, valueDep);
-            depth++;
-            hasArrayType = valueDep.hasArrayType();
-            valueDep = valueDep.getArrayItem();
-        } while (hasArrayType && depth <= MAX_DEGREE);
+    void readValue(ValueDependencyInfo valueDep, int receiver) {
+        addTypesFrom(receiver, 0, valueDep);
+        addItemTypesFrom(receiver, valueDep);
     }
 
-    void writeValue(ValueDependencyInfo valueDep, Variable source) {
-        int depth = 0;
-        while (valueDep.hasArrayType() && depth < MAX_DEGREE) {
-            depth++;
-            valueDep = valueDep.getArrayItem();
-            addTypesFrom(source.getIndex(), depth, valueDep);
+    void writeValue(ValueDependencyInfo valueDep, int source) {
+        addItemTypesFrom(source, valueDep);
+    }
+
+    private void addItemTypesFrom(int variable, ValueDependencyInfo dep) {
+        Set<ValueDependencyInfo> level = Set.of(dep);
+        for (var degree = 1; degree <= MAX_DEGREE; ++degree) {
+            level = getArrayItems(level);
+            if (level.isEmpty()) {
+                break;
+            }
+            for (var itemDep : level) {
+                addTypesFrom(variable, degree, itemDep);
+            }
         }
+    }
+
+    private static Set<ValueDependencyInfo> getArrayItems(Set<ValueDependencyInfo> arrays) {
+        var result = new LinkedHashSet<ValueDependencyInfo>();
+        for (var array : arrays) {
+            for (var value : array.getValues()) {
+                if (value instanceof DependencyType.HeapArray heapArray) {
+                    result.add(heapArray.getItemNode());
+                }
+            }
+        }
+        return result;
     }
 
     boolean addType(int variable, int degree, ValueType typeName) {

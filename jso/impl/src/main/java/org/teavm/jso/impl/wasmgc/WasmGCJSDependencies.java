@@ -41,7 +41,7 @@ class WasmGCJSDependencies extends AbstractDependencyListener {
         if (methodReader.getOwnerName().equals(JS.class.getName())) {
             switch (methodReader.getName()) {
                 case "jsArrayItem":
-                    method.getVariable(1).getArrayItem().connect(method.getResult());
+                    method.getVariable(1).readArrayItems(method.getResult());
                     break;
                 case "invoke":
                 case "apply":
@@ -51,8 +51,8 @@ class WasmGCJSDependencies extends AbstractDependencyListener {
                 case "set":
                 case "setPure":
                 case "global":
-                    method.getThrown().propagate(agent.getType(ValueType.object(
-                            WasmGCExceptionWrapper.class.getName())));
+                    method.getThrown().propagate(agent.getHeapObjectType(
+                            WasmGCExceptionWrapper.class.getName()));
                     break;
             }
         } else if (methodReader.getOwnerName().equals(JS_WRAPPER_CLASS)) {
@@ -61,10 +61,10 @@ class WasmGCJSDependencies extends AbstractDependencyListener {
                         .use();
             }
         } else if (methodReader.getAnnotations().get(JSBodyDelegate.class.getName()) != null) {
-            method.getThrown().propagate(agent.getType(ValueType.object(WasmGCExceptionWrapper.class.getName())));
+            method.getThrown().propagate(agent.getHeapObjectType(WasmGCExceptionWrapper.class.getName()));
         } else if (methodReader.getOwnerName().equals(WasmGCJSRuntime.CharArrayData.class.getName())) {
             if (method.getMethod().getName().equals("asString")) {
-                method.getResult().propagate(agent.getType(ValueType.object(String.class.getName())));
+                method.getResult().propagate(agent.getHeapObjectType(String.class.getName()));
                 agent.linkMethod(new MethodReference(String.class, "fromArray", char[].class, String.class)).use();
             }
         }
@@ -72,11 +72,11 @@ class WasmGCJSDependencies extends AbstractDependencyListener {
 
     private void reachUtilities(DependencyAgent agent) {
         agent.linkMethod(STRING_TO_JS)
-                .propagate(1, agent.getType(ValueType.object("java.lang.String")))
+                .propagate(1, agent.getHeapObjectType("java.lang.String"))
                 .use();
 
         var jsToString = agent.linkMethod(JS_TO_STRING);
-        jsToString.getResult().propagate(agent.getType(ValueType.object("java.lang.String")));
+        jsToString.getResult().propagate(agent.getHeapObjectType("java.lang.String"));
         jsToString.use();
 
         agent.linkMethod(new MethodReference(WASM_GC_JS_RUNTIME_CLASS, "wrapException", JS_OBJECT,

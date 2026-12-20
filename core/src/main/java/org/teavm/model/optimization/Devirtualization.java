@@ -22,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.teavm.dependency.ArrayDegreeLimit;
 import org.teavm.dependency.DependencyInfo;
 import org.teavm.dependency.MethodDependencyInfo;
 import org.teavm.dependency.ValueDependencyInfo;
@@ -203,7 +204,7 @@ public class Devirtualization {
     }
 
     private boolean castCanFail(ValueType type, ValueType target) {
-        return !hierarchy.isSuperType(target, type, false);
+        return ArrayDegreeLimit.isReached(target) || !hierarchy.isSuperType(target, type, false);
     }
 
     private Set<MethodReference> getImplementations(ValueDependencyInfo value, MethodReference ref) {

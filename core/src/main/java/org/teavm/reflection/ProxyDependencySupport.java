@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.teavm.dependency.DependencyAgent;
+import org.teavm.dependency.DependencyNode;
 import org.teavm.dependency.MethodDependency;
 import org.teavm.model.AccessLevel;
 import org.teavm.model.AnnotationHolder;
@@ -52,16 +53,17 @@ class ProxyDependencySupport {
     private Set<MethodReference> usedMethods = new LinkedHashSet<>();
     private Set<String> generatedClasses = new HashSet<>();
     private MethodDependency getDeclaredMethod;
+    private DependencyNode paramTypesNode;
 
     ProxyDependencySupport(ReflectionDependencyListener reflection, DependencyAgent agent) {
         this.reflection = reflection;
         this.agent = agent;
         getDeclaredMethod = agent.linkMethod(new MethodReference(Class.class, "getDeclaredMethod",
                 String.class, Class[].class, Method.class));
-        getDeclaredMethod.getVariable(0).propagate(agent.getType(ValueType.parse(Class.class)));
-        getDeclaredMethod.getVariable(1).propagate(agent.getType(ValueType.parse(String.class)));
-        getDeclaredMethod.getVariable(2).propagate(agent.getType(ValueType.parse(Class[].class)));
-        getDeclaredMethod.getVariable(2).getArrayItem().propagate(agent.getType(ValueType.parse(Class.class)));
+        getDeclaredMethod.getVariable(1).propagate(agent.getHeapObjectType(ValueType.parse(String.class)));
+        var paramTypes = agent.createHeapArrayType(ValueType.parse(Class.class));
+        paramTypesNode = paramTypes.getItemNode();
+        getDeclaredMethod.getVariable(2).propagate(paramTypes);
         getDeclaredMethod.use();
     }
 
@@ -84,14 +86,13 @@ class ProxyDependencySupport {
             reflection.addReflectableMethod(agent, agent.getClassSource().getMethod(implementedMethod));
             reflection.addAccessibleMethod(implementedMethod);
             for (var param : implementedMethod.getParameterTypes()) {
-                getDeclaredMethod.getVariable(2).getArrayItem().getClassValueNode()
-                        .propagate(agent.getType(param));
+                paramTypesNode.propagate(agent.getClassLiteralType(param));
             }
         }
         if (generatedClasses.contains(method.getReference().getClassName())) {
             if (method.getMethod().hasModifier(ElementModifier.STATIC)
                     && method.getMethod().getName().startsWith(ReflectionMethods.PROXY_ACQUIRE_METHOD)) {
-                method.getResult().propagate(agent.getType(ValueType.parse(Method.class)));
+                method.getResult().propagate(agent.getHeapObjectType(ValueType.parse(Method.class)));
             }
         }
     }
@@ -114,8 +115,7 @@ class ProxyDependencySupport {
         generateWorkerMethod(new MethodReference(Object.class, "equals", Object.class, boolean.class), cls, 0);
         generateWorkerMethod(new MethodReference(Object.class, "hashCode", int.class), cls, 1);
         generateWorkerMethod(new MethodReference(Object.class, "toString", String.class), cls, 2);
-        getDeclaredMethod.getVariable(0).getClassValueNode()
-                .propagate(agent.getType(ValueType.object("java.lang.Object")));
+        getDeclaredMethod.getVariable(0).propagate(agent.getClassLiteralType("java.lang.Object"));
         var methodIdHolder = new MethodIdHolder();
         methodIdHolder.id = 3;
         var visited = new HashSet<String>();
@@ -126,11 +126,11 @@ class ProxyDependencySupport {
         agent.submitClass(cls);
         agent.linkClass(className);
         agent.linkMethod(new MethodReference(className, "<init>", ValueType.VOID))
-                .propagate(0, agent.getType(ValueType.object(className)))
+                .propagate(0, agent.getHeapObjectType(className))
                 .use();
 
         agent.linkMethod(new MethodReference(Proxy.class, "wrapDependency", Object.class, Object.class))
-                .getResult().propagate(agent.getType(ValueType.object(className)));
+                .getResult().propagate(agent.getHeapObjectType(className));
     }
 
     private void generateWorkersForInterface(String itfName, ClassHolder cls, Set<Signature> generatedMethods,
@@ -146,8 +146,7 @@ class ProxyDependencySupport {
             var signature = new Signature(method.getName(), method.getDescriptor().getParameterTypes());
             if (generatedMethods.add(signature)) {
                 generateWorkerMethod(method, cls, methodIdHolder.id++);
-                getDeclaredMethod.getVariable(0).getClassValueNode()
-                        .propagate(agent.getType(ValueType.object(itfName)));
+                getDeclaredMethod.getVariable(0).propagate(agent.getClassLiteralType(itfName));
             }
         }
         for (var parent : itf.getInterfaces()) {

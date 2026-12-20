@@ -234,7 +234,7 @@ public class ClassInfoGenerator implements Injector, Generator {
         var writer = context.getMetadataWriter();
         writer.appendFunction("$rt_simpleConstructors").append("([");
         var first = true;
-        for (var type : methodDep.getVariable(0).getClassValueNode().getTypes()) {
+        for (var type : methodDep.getVariable(0).getClassLiterals()) {
             if (type instanceof ValueType.Object) {
                 var className = ((ValueType.Object) type).getClassName();
                 var cls = context.getClassSource().get(className);

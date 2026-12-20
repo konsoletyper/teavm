@@ -33,7 +33,6 @@ import java.util.Set;
 import org.teavm.classlib.ServiceLoaderFilter;
 import org.teavm.dependency.AbstractDependencyListener;
 import org.teavm.dependency.DependencyAgent;
-import org.teavm.dependency.DependencyNode;
 import org.teavm.dependency.MethodDependency;
 import org.teavm.model.CallLocation;
 import org.teavm.model.MethodDescriptor;
@@ -73,14 +72,10 @@ public class ServiceLoaderSupport extends AbstractDependencyListener implements 
         MethodReference ref = method.getReference();
         if (ref.getClassName().equals("java.util.ServiceLoader") && ref.getName().equals("loadServices")) {
             List<ServiceLoaderFilter> filters = getFilters(agent);
-            method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.object("java.lang.Object"))));
-            DependencyNode sourceNode = agent.linkMethod(LOAD_METHOD).getVariable(1).getClassValueNode();
-            sourceNode.connect(method.getResult().getArrayItem());
-            sourceNode.addConsumer(type -> {
-                if (!(type.getValueType() instanceof ValueType.Object)) {
-                    return;
-                }
-                var className = ((ValueType.Object) type.getValueType()).getClassName();
+            var services = agent.createHeapArrayType(ValueType.object("java.lang.Object"));
+            method.getResult().propagate(services);
+            agent.linkMethod(LOAD_METHOD).getVariable(1).addClassNameConsumer(className -> {
+                services.getItemNode().propagate(agent.getHeapObjectType(className));
                 CallLocation location = new CallLocation(LOAD_METHOD);
                 for (String implementationType : getImplementations(className)) {
                     if (filters.stream().anyMatch(filter -> !filter.apply(className, implementationType))) {
@@ -89,9 +84,9 @@ public class ServiceLoaderSupport extends AbstractDependencyListener implements 
                     serviceMap.computeIfAbsent(className, k -> new ArrayList<>()).add(implementationType);
 
                     MethodReference ctor = new MethodReference(implementationType, INIT_METHOD);
-                    var depType = agent.getType(ValueType.object(implementationType));
+                    var depType = agent.getHeapObjectType(implementationType);
                     agent.linkMethod(ctor).propagate(0, depType).addLocation(location).use();
-                    method.getResult().getArrayItem().propagate(agent.getType(ValueType.object(implementationType)));
+                    services.getItemNode().propagate(depType);
                 }
             });
         }

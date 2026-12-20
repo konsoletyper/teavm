@@ -50,11 +50,7 @@ public class ClassGenerator implements DependencyPlugin {
                 var location = new CallLocation(method.getReference());
                 var initNewInstanceMethod = new MethodReference(ClassInfo.class, "initializeNewInstance",
                         Object.class, boolean.class);
-                method.getVariable(0).getClassValueNode().addConsumer(type -> {
-                    if (!(type.getValueType() instanceof ValueType.Object)) {
-                        return;
-                    }
-                    var className = ((ValueType.Object) type.getValueType()).getClassName();
+                method.getVariable(0).addClassNameConsumer(className -> {
                     var cls = agent.getClassSource().get(className);
                     if (cls != null && !cls.hasModifier(ElementModifier.ABSTRACT)
                             && !cls.hasModifier(ElementModifier.INTERFACE)) {
@@ -62,9 +58,10 @@ public class ClassGenerator implements DependencyPlugin {
                         var methodDep = agent.linkMethod(ref);
                         methodDep.addLocation(new CallLocation(initNewInstanceMethod));
                         methodDep.addLocation(location);
-                        methodDep.getVariable(0).propagate(type);
+                        var instanceType = agent.getHeapObjectType(className);
+                        methodDep.getVariable(0).propagate(instanceType);
                         methodDep.use();
-                        method.getResult().propagate(type);
+                        method.getResult().propagate(instanceType);
                     }
                 });
                 break;
@@ -73,55 +70,35 @@ public class ClassGenerator implements DependencyPlugin {
     }
 
     private void reachGetSuperclass(DependencyAgent agent, MethodDependency method) {
-        method.getVariable(0).getClassValueNode().addConsumer(type -> {
-            if (!(type.getValueType() instanceof ValueType.Object)) {
-                return;
-            }
-
-            var className = ((ValueType.Object) type.getValueType()).getClassName();
-            var cls = agent.getClassSource().get(className);
-            if (cls != null && cls.getParent() != null) {
-                method.getResult().getClassValueNode().propagate(agent.getType(ValueType.object(cls.getParent())));
-            }
-        });
+        method.getVariable(0).addClassLiteralConsumer(type -> agent.propagateSuperclass(type, method.getResult()));
     }
 
     private void reachGetInterfaces(DependencyAgent agent, MethodDependency method) {
-        method.getVariable(0).getClassValueNode().addConsumer(type -> {
-            if (!(type.getValueType() instanceof ValueType.Object)) {
-                return;
-            }
-
-            var className = ((ValueType.Object) type.getValueType()).getClassName();
+        var interfaces = agent.createHeapArrayType(ValueType.object("java.lang.Class"));
+        method.getResult().propagate(interfaces);
+        method.getVariable(0).addClassNameConsumer(className -> {
             var cls = agent.getClassSource().get(className);
-            method.getResult().propagate(agent.getType(ValueType.arrayOf(ValueType.object("java.lang.Class"))));
-            method.getResult().getArrayItem().propagate(agent.getType(ValueType.object("java.lang.Class")));
             if (cls != null) {
                 for (String iface : cls.getInterfaces()) {
-                    method.getResult().getArrayItem().getClassValueNode().propagate(agent.getType(
-                            ValueType.object(iface)));
+                    interfaces.getItemNode().propagate(agent.getClassLiteralType(iface));
                 }
             }
         });
     }
 
     private void reachGetComponentType(DependencyAgent agent, MethodDependency method) {
-        method.getVariable(0).getClassValueNode().addConsumer(t -> {
-            if (!(t.getValueType() instanceof ValueType.Array)) {
-                return;
+        method.getVariable(0).addClassLiteralConsumer(type -> {
+            if (type instanceof ValueType.Array arrayType) {
+                agent.propagateComponentType(arrayType, method.getResult());
             }
-            var itemType = ((ValueType.Array) t.getValueType()).getItemType();
-            method.getResult().getClassValueNode().propagate(agent.getType(itemType));
         });
     }
 
     private void reachGetEnumConstants(DependencyAgent agent, MethodDependency method) {
-        method.getResult().propagate(agent.getType(ValueType.parse(Enum[].class)));
-        method.getVariable(0).getClassValueNode().addConsumer(t -> {
-            if (!(t.getValueType() instanceof ValueType.Object)) {
-                return;
-            }
-            var cls = agent.getClassSource().get(((ValueType.Object) t.getValueType()).getClassName());
+        var constants = agent.createHeapArrayType(ValueType.parse(Enum.class));
+        method.getResult().propagate(constants);
+        method.getVariable(0).addClassNameConsumer(className -> {
+            var cls = agent.getClassSource().get(className);
             if (cls == null) {
                 return;
             }
@@ -133,26 +110,20 @@ public class ClassGenerator implements DependencyPlugin {
             }
             for (var field : cls.getFields()) {
                 if (field.hasModifier(ElementModifier.STATIC) && field.hasModifier(ElementModifier.FINAL)) {
-                    agent.linkField(field.getReference()).getValue().connect(method.getResult().getArrayItem());
+                    agent.linkField(field.getReference()).getValue().connect(constants.getItemNode());
                 }
             }
         });
     }
 
     private void reachGetDeclaredClasses(DependencyAgent agent, MethodDependency method) {
-        method.getResult().propagate(agent.getType(ValueType.parse(Class[].class)));
-        method.getResult().getArrayItem().propagate(agent.getType(ValueType.parse(Class.class)));
-        method.getVariable(0).getClassValueNode().addConsumer(type -> {
-            if (!(type.getValueType() instanceof ValueType.Object)) {
-                return;
-            }
-
-            var className = ((ValueType.Object) type.getValueType()).getClassName();
+        var classes = agent.createHeapArrayType(ValueType.object("java.lang.Class"));
+        method.getResult().propagate(classes);
+        method.getVariable(0).addClassNameConsumer(className -> {
             var cls = agent.getClassSource().get(className);
             if (cls != null && cls.getParent() != null) {
                 for (var innerClasses : cls.getInnerClasses()) {
-                    method.getResult().getArrayItem().getClassValueNode()
-                            .propagate(agent.getType(ValueType.object(innerClasses)));
+                    classes.getItemNode().propagate(agent.getClassLiteralType(innerClasses));
                 }
             }
         });

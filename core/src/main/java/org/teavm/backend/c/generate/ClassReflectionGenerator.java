@@ -93,7 +93,7 @@ class ClassReflectionGenerator {
                 "getDeclaredClasses", Class[].class));
         if (classesMethod != null) {
             needInnerClasses = true;
-            for (var type : classesMethod.getVariable(0).getClassValueNode().getTypes()) {
+            for (var type : classesMethod.getVariable(0).getClassLiterals()) {
                 if (type instanceof ValueType.Object) {
                     innerClassesAccessed.add(((ValueType.Object) type).getClassName());
                 }

@@ -46,6 +46,8 @@ class TestExceptionDependencyListener extends AbstractDependencyListener {
 
     @Override
     public void classReached(DependencyAgent agent, String className) {
-        allClasses.propagate(agent.getType(ValueType.object(className)));
+        if (!className.equals("java.lang.Class")) {
+            allClasses.propagate(agent.getHeapObjectType(className));
+        }
     }
 }
