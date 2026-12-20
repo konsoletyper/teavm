@@ -23,7 +23,7 @@ import org.teavm.extension.spi.substitution.SubstitutionSink;
 public class ClasslibSubstitutionPolicy extends SimpleSubstitutionPolicy {
     @Override
     public void contribute(SubstitutionSink sink) {
-        sink.selectClasses(inPackage("java", true).or(inPackage("javax.xml")))
+        sink.selectClasses(inPackage("java", true).or(inPackage("javax.xml", true)))
                 .dontFallbackWhenNoSubstitution();
         sink.selectClasses(inPackage("java", true))
                 .packagePrefix("org.teavm.classlib.")

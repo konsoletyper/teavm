@@ -53,7 +53,7 @@ public class DefaultSubstituteClassNameMapping implements SubstituteClassNameMap
                 }
             }
         }
-        if (dontFallback && classes.get(original) == null) {
+        if (dontFallback) {
             return null;
         }
         return original;
@@ -243,7 +243,7 @@ public class DefaultSubstituteClassNameMapping implements SubstituteClassNameMap
                     @Override
                     public ClassSubstitutionPolicy dontFallbackWhenNoSubstitution() {
                         rule.dontFallback = true;
-                        return null;
+                        return this;
                     }
                 };
             }

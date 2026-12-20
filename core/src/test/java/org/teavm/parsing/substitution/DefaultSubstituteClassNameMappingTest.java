@@ -154,6 +154,22 @@ public class DefaultSubstituteClassNameMappingTest {
     }
 
     @Test
+    public void dontFallbackToExistingOriginal() {
+        ClassHolderSource all = name -> name.equals("org.teavm.Original") ? new ClassHolder(name) : null;
+        var mapping = DefaultSubstituteClassNameMapping.createWithPolicies(List.of(
+                new SimpleSubstitutionPolicy() {
+                    @Override
+                    public void contribute(SubstitutionSink sink) {
+                        sink.selectClasses(inPackage("org.teavm"))
+                                .dontFallbackWhenNoSubstitution()
+                                .simpleNamePrefix("Pre_");
+                    }
+                }
+        ));
+        assertNull(mapping.originalToSubstitute(all, "org.teavm.Original"));
+    }
+
+    @Test
     public void fallbackWhenNoSubstitution() {
         var empty = new ClassHolderSource() {
             @Override
