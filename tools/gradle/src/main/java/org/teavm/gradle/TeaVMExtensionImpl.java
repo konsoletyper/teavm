@@ -126,7 +126,7 @@ class TeaVMExtensionImpl extends TeaVMBaseExtensionImpl implements TeaVMExtensio
         var isNotDebug = isDebug.map(x -> !x);
         wasmGC.getRelativePathInOutputDir().convention("wasm-gc");
         wasmGC.getOptimization().convention(property("wasm-gc.optimization").map(OptimizationLevel::valueOf)
-                .orElse(isDebug.map(x -> x ? OptimizationLevel.NONE : OptimizationLevel.AGGRESSIVE)));
+                .orElse(isDebug.map(x -> x ? OptimizationLevel.NONE : OptimizationLevel.BALANCED)));
         wasmGC.getTargetFileName().convention(project.provider(() -> project.getName() + ".wasm"));
         wasmGC.getAddedToWebApp().convention(property("wasm-gc.addedToWebApp")
                 .map(Boolean::parseBoolean).orElse(false));
