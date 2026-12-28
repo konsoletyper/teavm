@@ -320,7 +320,10 @@ public abstract class TCharBuffer extends TBuffer implements Comparable<TCharBuf
 
     @Override
     public final char charAt(int index) {
-        return get(index);
+        if (index < 0 || index >= remaining()) {
+            throw new IndexOutOfBoundsException();
+        }
+        return get(position + index);
     }
 
     @Override

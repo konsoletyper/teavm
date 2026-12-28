@@ -667,4 +667,18 @@ public class CharBufferTest {
         dst.get(0, check);
         assertArrayEquals(new char[] { 1, 2, 3 }, check);
     }
+
+    @Test
+    public void charAtIsRelativeToPosition() {
+        var buffer = CharBuffer.wrap("abcdef", 2, 5);
+        assertEquals(2, buffer.position());
+        assertEquals(3, buffer.length());
+        assertEquals('c', buffer.charAt(0));
+        assertEquals('d', buffer.charAt(1));
+        assertEquals('e', buffer.charAt(2));
+        assertEquals("cde", buffer.toString());
+
+        assertThrows(IndexOutOfBoundsException.class, () -> buffer.charAt(-1));
+        assertThrows(IndexOutOfBoundsException.class, () -> buffer.charAt(3));
+    }
 }
