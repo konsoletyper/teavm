@@ -58,6 +58,24 @@ public class VMTest {
         assertEquals(7, catchRetryValue);
     }
 
+    @Test
+    public void emptyInstanceOfBranch() {
+        assertEquals("ok", emptyInstanceOfBranch("q"));
+    }
+
+    private static String emptyInstanceOfBranch(Object o) {
+        if (o instanceof Integer) {
+        }
+        return new AfterEmptyInstanceOf().toString();
+    }
+
+    private static class AfterEmptyInstanceOf {
+        @Override
+        public String toString() {
+            return "ok";
+        }
+    }
+
     private static void catchRetry(boolean enabled) {
         if (enabled) {
             while (true) {

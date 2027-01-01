@@ -32,6 +32,8 @@ public interface DependencyInfo {
 
     Collection<String> getReachableClasses();
 
+    boolean isClassReachable(String className);
+
     FieldDependencyInfo getField(FieldReference fieldRef);
 
     MethodDependencyInfo getMethod(MethodReference methodRef);

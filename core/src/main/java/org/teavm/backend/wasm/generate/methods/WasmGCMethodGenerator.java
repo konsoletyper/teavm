@@ -225,7 +225,7 @@ public class WasmGCMethodGenerator implements BaseWasmFunctionRepository {
 
         var returnType = typeMapper.mapType(methodReference.getReturnType());
         var parameterTypes = new WasmType[methodReference.parameterCount()];
-        var isImported = method.hasModifier(ElementModifier.NATIVE)
+        var isImported = method != null && method.hasModifier(ElementModifier.NATIVE)
                 && method.getAnnotations().get(Import.class.getName()) != null;
         for (var i = 0; i < parameterTypes.length; ++i) {
             var type = methodReference.parameterType(i);
@@ -247,6 +247,8 @@ public class WasmGCMethodGenerator implements BaseWasmFunctionRepository {
             if (exportAnnot != null) {
                 function.setExportName(exportAnnot.getValue("name").getString());
             }
+        } else {
+            function.getBody().builder().unreachable();
         }
 
         return function;
@@ -313,7 +315,11 @@ public class WasmGCMethodGenerator implements BaseWasmFunctionRepository {
             if (bodyIntrinsic != null) {
                 generateCustomMethodBody(bodyIntrinsic, method.getReference(), function);
             } else if (!method.hasModifier(ElementModifier.NATIVE)) {
-                generateRegularMethodBody(method, function);
+                if (method.getProgram() != null) {
+                    generateRegularMethodBody(method, function);
+                } else {
+                    function.getBody().builder().unreachable();
+                }
             } else {
                 generateNativeMethodBody(method, function);
             }

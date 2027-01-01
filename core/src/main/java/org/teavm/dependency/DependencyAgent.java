@@ -163,6 +163,11 @@ public class DependencyAgent implements DependencyInfo, ServiceRepository {
     }
 
     @Override
+    public boolean isClassReachable(String className) {
+        return analyzer.isClassReachable(className);
+    }
+
+    @Override
     public FieldDependencyInfo getField(FieldReference fieldRef) {
         return analyzer.getField(fieldRef);
     }

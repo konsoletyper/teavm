@@ -525,6 +525,11 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
         return classCache.getCachedPreimages();
     }
 
+    @Override
+    public boolean isClassReachable(String className) {
+        return classCache.getCachedPreimages().contains(className);
+    }
+
     public FieldDependency linkField(FieldReference fieldRef) {
         FieldDependency dep = fieldCache.apply(fieldRef);
         if (!dep.activated) {

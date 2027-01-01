@@ -35,8 +35,10 @@ import org.teavm.model.MethodReference;
 import org.teavm.model.Program;
 import org.teavm.model.ValueType;
 import org.teavm.model.instructions.CastInstruction;
+import org.teavm.model.instructions.IntegerConstantInstruction;
 import org.teavm.model.instructions.InvocationType;
 import org.teavm.model.instructions.InvokeInstruction;
+import org.teavm.model.instructions.IsInstanceInstruction;
 
 public class Devirtualization {
     static final boolean shouldLog = System.getProperty("org.teavm.logDevirtualization", "false").equals("true");
@@ -47,6 +49,7 @@ public class Devirtualization {
     private Map<ValueDependencyInfo, Map<MethodReference, Set<MethodReference>>> implementationCache =
             new HashMap<>();
     private Map<ValueDependencyInfo, Map<ValueType, Optional<ValueType>>> castCache = new HashMap<>();
+    private Map<ValueDependencyInfo, Map<ValueType, Optional<ValueType>>> inverseCastCache = new HashMap<>();
     private int virtualCallSites;
     private int directCallSites;
     private int remainingCasts;
@@ -91,6 +94,8 @@ public class Devirtualization {
                     applyToInvoke(methodDep, program, (InvokeInstruction) insn);
                 } else if (insn instanceof CastInstruction) {
                     applyToCast(methodDep, (CastInstruction) insn);
+                } else if (insn instanceof IsInstanceInstruction) {
+                    applyToInstanceOf(methodDep, (IsInstanceInstruction) insn);
                 }
             }
         }
@@ -184,12 +189,57 @@ public class Devirtualization {
         }
     }
 
+    private void applyToInstanceOf(MethodDependencyInfo methodDep, IsInstanceInstruction instanceOf) {
+        ValueDependencyInfo var = methodDep.getVariable(instanceOf.getValue().getIndex());
+        if (var == null) {
+            return;
+        }
+        var passType = getCastPassType(var, instanceOf.getType());
+
+        if (passType != null) {
+            if (shouldLog) {
+                System.out.print("REMAINING INSTANCEOF " + instanceOf.getType() + " (example is " + passType + ")");
+                if (instanceOf.getLocation() != null) {
+                    System.out.print(" at " + instanceOf.getLocation().getFileName() + ":"
+                            + instanceOf.getLocation().getLine());
+                }
+                System.out.println();
+            }
+            remainingCasts++;
+        } else {
+            if (shouldLog) {
+                System.out.print("ELIMINATED INSTANCEOF " + instanceOf.getType());
+                if (instanceOf.getLocation() != null) {
+                    System.out.print(" at " + instanceOf.getLocation().getFileName() + ":"
+                            + instanceOf.getLocation().getLine());
+                }
+                System.out.println();
+            }
+            var cst = new IntegerConstantInstruction();
+            cst.setConstant(0);
+            cst.setReceiver(instanceOf.getReceiver());
+            cst.setLocation(instanceOf.getLocation());
+            instanceOf.replace(cst);
+            eliminatedCasts++;
+        }
+    }
+
     private ValueType getCastFailType(ValueDependencyInfo node, ValueType targetType) {
         if (dependency.isPrecise()) {
             return computeCastFailType(node, targetType);
         } else {
             var byType = castCache.computeIfAbsent(node, n -> new HashMap<>());
             return byType.computeIfAbsent(targetType, t -> Optional.ofNullable(computeCastFailType(node, t)))
+                    .orElse(null);
+        }
+    }
+
+    private ValueType getCastPassType(ValueDependencyInfo node, ValueType targetType) {
+        if (dependency.isPrecise()) {
+            return computeCastPassType(node, targetType);
+        } else {
+            var byType = inverseCastCache.computeIfAbsent(node, n -> new HashMap<>());
+            return byType.computeIfAbsent(targetType, t -> Optional.ofNullable(computeCastPassType(node, t)))
                     .orElse(null);
         }
     }
@@ -203,8 +253,22 @@ public class Devirtualization {
         return null;
     }
 
+
+    private ValueType computeCastPassType(ValueDependencyInfo node, ValueType targetType) {
+        for (var type : node.getTypes()) {
+            if (instanceOfCanPass(type, targetType)) {
+                return type;
+            }
+        }
+        return null;
+    }
+
     private boolean castCanFail(ValueType type, ValueType target) {
         return ArrayDegreeLimit.isReached(target) || !hierarchy.isSuperType(target, type, false);
+    }
+
+    private boolean instanceOfCanPass(ValueType type, ValueType target) {
+        return ArrayDegreeLimit.isReached(target) || hierarchy.isSuperType(target, type, false);
     }
 
     private Set<MethodReference> getImplementations(ValueDependencyInfo value, MethodReference ref) {

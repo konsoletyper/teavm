@@ -828,15 +828,19 @@ public class ClassInference {
         @Override
         public void visit(GetFieldInstruction insn) {
             FieldDependencyInfo fieldDep = dependencyInfo.getField(insn.getField());
-            ValueDependencyInfo valueDep = fieldDep.getValue();
-            readValue(valueDep, insn.getReceiver().getIndex());
+            if (fieldDep != null) {
+                ValueDependencyInfo valueDep = fieldDep.getValue();
+                readValue(valueDep, insn.getReceiver().getIndex());
+            }
         }
 
         @Override
         public void visit(PutFieldInstruction insn) {
             FieldDependencyInfo fieldDep = dependencyInfo.getField(insn.getField());
-            ValueDependencyInfo valueDep = fieldDep.getValue();
-            writeValue(valueDep, insn.getValue().getIndex());
+            if (fieldDep != null) {
+                ValueDependencyInfo valueDep = fieldDep.getValue();
+                writeValue(valueDep, insn.getValue().getIndex());
+            }
         }
 
         @Override

@@ -82,6 +82,9 @@ class WasmGCJSDependencies extends AbstractDependencyListener {
         agent.linkMethod(new MethodReference(WASM_GC_JS_RUNTIME_CLASS, "wrapException", JS_OBJECT,
                 ValueType.object("java.lang.Throwable"))).use();
         agent.linkMethod(new MethodReference(WASM_GC_JS_RUNTIME_CLASS, "extractException",
-                ValueType.object("java.lang.Throwable"), JS_OBJECT)).use();
+                ValueType.object("java.lang.Throwable"), JS_OBJECT))
+                .propagate(1, agent.getHeapObjectType("java.lang.Throwable"))
+                .propagate(1, agent.getHeapObjectType(WasmGCExceptionWrapper.class.getName()))
+                .use();
     }
 }

@@ -90,25 +90,12 @@ class DependencyGraphBuilder {
         dep.setVariables(nodes);
 
         reader.setCaller(caller.getMethod());
-        for (int i = 0; i < program.basicBlockCount(); ++i) {
-            BasicBlockReader block = program.basicBlockAt(i);
-            currentExceptionConsumer = createExceptionConsumer(dep, block);
-            block.readAllInstructions(reader);
-
-            for (PhiReader phi : block.readPhis()) {
-                DependencyNode receiverNode = nodes[phi.getReceiver().getIndex()];
-                for (IncomingReader incoming : phi.readIncomings()) {
-                    DependencyNode incomingNode = nodes[incoming.getValue().getIndex()];
-                    if (incomingNode != null && receiverNode != null) {
-                        incomingNode.connect(receiverNode);
-                    }
-                }
-            }
-
-            for (TryCatchBlockReader tryCatch : block.readTryCatchBlocks()) {
-                if (tryCatch.getExceptionType() != null) {
-                    dependencyAnalyzer.linkClass(tryCatch.getExceptionType());
-                }
+        var branchAnalyzer = new TypeBasedDependencyBranchAnalyzer();
+        if (branchAnalyzer.find(program)) {
+            handleBranch(dep, branchAnalyzer.root);
+        } else {
+            for (int i = 0; i < program.basicBlockCount(); ++i) {
+                handleBlock(dep, i);
             }
         }
 
@@ -146,6 +133,48 @@ class DependencyGraphBuilder {
                 for (DependencyNode node : syncNodes) {
                     nodes[0].connect(node);
                 }
+            }
+        }
+    }
+
+    private void handleBranch(MethodDependency dep, TypeBasedBranch branch) {
+        for (var cursor : branch.basicBlocks) {
+            handleBlock(dep, cursor.value);
+        }
+        for (var nested : branch.nestedBranches) {
+            var filter = dependencyAnalyzer.getSuperClassFilter(nested.filterType);
+            nodes[nested.variable].addConsumer(new DependencyConsumer() {
+                boolean activated;
+
+                @Override
+                public void consume(DependencyType type) {
+                    if (!activated && filter.match(type)) {
+                        activated = true;
+                        handleBranch(dep, nested);
+                    }
+                }
+            });
+        }
+    }
+
+    private void handleBlock(MethodDependency dep, int index) {
+        BasicBlockReader block = program.basicBlockAt(index);
+        currentExceptionConsumer = createExceptionConsumer(dep, block);
+        block.readAllInstructions(reader);
+
+        for (PhiReader phi : block.readPhis()) {
+            DependencyNode receiverNode = nodes[phi.getReceiver().getIndex()];
+            for (IncomingReader incoming : phi.readIncomings()) {
+                DependencyNode incomingNode = nodes[incoming.getValue().getIndex()];
+                if (incomingNode != null && receiverNode != null) {
+                    incomingNode.connect(receiverNode);
+                }
+            }
+        }
+
+        for (TryCatchBlockReader tryCatch : block.readTryCatchBlocks()) {
+            if (tryCatch.getExceptionType() != null) {
+                dependencyAnalyzer.linkClass(tryCatch.getExceptionType());
             }
         }
     }

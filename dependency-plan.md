@@ -97,7 +97,7 @@ metaprogramming/impl, tools/junit.
 ~~- smoke test `BufferedWriterTest` on Wasm GC;~~
 ~~- compare `getReachableMethods()` with master on several tests; every difference must be explained;~~ nothing added;
   everything lost comes from bidirectional linking of array items in the old analysis;
-~~- compare type sets of all variables, on the bootstrap compiler and on test classes;~~ two regressions found, see below;
+~~- compare type sets of all variables, on the bootstrap compiler and on test classes;~~ two regressions found, a third one later, see below;
 - fix the regressions, add a test for each;
 ~~- checkstyle; compiler performance via `/compiler-benchmarks`.~~ optimizations after all features complete.
 
@@ -134,7 +134,9 @@ almost every class, since `Object.toString()` uses the class name.
 
 The change doesn't depend on the rest of the refactoring and can be done separately.
 
-Not a regression (the old analysis behaves the same): `Outer.class.getDeclaredClasses()[0].getSuperclass()` fails in JS
+### Not a regression
+
+The old analysis behaves the same: `Outer.class.getDeclaredClasses()[0].getSuperclass()` fails in JS
 with `TypeError`, cause is not investigated.
 
 ## Validation of each step
@@ -207,7 +209,8 @@ Time: about 2 minutes for all test classes, less than a minute for the bootstrap
 
 Validate each item as described above.
 
-- context-sensitive analysis, deferred analysis of unreachable `instanceof` branches (see above);
+- ~~context-sensitive analysis, deferred analysis of unreachable `instanceof` branches (see above);~~
+  - it was decided to implement context-sensitive analysis later.
 - everything from "Optimizations" below.
 
 ## Optimizations

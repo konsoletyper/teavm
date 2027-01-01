@@ -1295,6 +1295,10 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
 
     @Override
     public void visit(ConstructInstruction insn) {
+        if (!context.dependency().isClassReachable(insn.getType())) {
+            builder.unreachable();
+            return;
+        }
         var classInfo = context.classInfoProvider().getClassInfo(insn.getType());
 
         builder.structNewDefault(classInfo.getStructure());
@@ -1724,6 +1728,10 @@ public class WasmCodeGenerator implements InstructionVisitor, FlowTreeNodeVisito
 
     @Override
     public void visit(InitClassInstruction insn) {
+        if (!context.dependency().isClassReachable(insn.getClassName())) {
+            builder.unreachable();
+            return;
+        }
         var isSuspend = isAsyncSplit(new MethodReference(insn.getClassName(), CLINIT));
         var pointer = context.classInfoProvider().getClassInfo(insn.getClassName()).getInitializerPointer();
         builder.getGlobal(pointer);
