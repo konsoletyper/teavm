@@ -297,10 +297,10 @@ version are taken from `build/pta/compare`.
   call level; also, `addConsumer` looks for duplicates linearly. Without handlers: `callee.thrown -> caller.thrown`.
   With handlers: intermediate nodes with filters like "`T2` but not `T1`" (needs masks).
 - SCC-local iteration: reach fixed point in each SCC before moving downstream (Tarjan, set of dirty nodes).
-- `TypeSet` decoupled from nodes: immutable sets with shared chunks. Operations return an operand when the result
+- ~~`TypeSet` decoupled from nodes: immutable sets with shared chunks. Operations return an operand when the result
   equals it, recent operations are cached by identity. Nodes that receive everything from one predecessor share its set,
   which replaces domains without merging and splitting nodes. Pending values refer to the incoming set, union is
-  created only when a second set arrives.
+  created only when a second set arrives.~~ DONE
 - Consumers receive sets instead of single values, so a virtual call resolves each class once rather than once per array
   or class literal.
 - Filter normalization, once per method, from static bounds only (declared types, casts, phis). Conjuncts that can't be

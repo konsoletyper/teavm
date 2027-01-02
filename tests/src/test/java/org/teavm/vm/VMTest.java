@@ -65,6 +65,7 @@ public class VMTest {
 
     private static String emptyInstanceOfBranch(Object o) {
         if (o instanceof Integer) {
+            // keep
         }
         return new AfterEmptyInstanceOf().toString();
     }

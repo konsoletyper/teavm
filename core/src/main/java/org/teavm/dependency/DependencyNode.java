@@ -44,45 +44,43 @@ public class DependencyNode implements ValueDependencyInfo {
     DependencyNode(DependencyAnalyzer analyzer, ValueType typeFilter) {
         this.analyzer = analyzer;
         this.typeFilter = typeFilter;
+        typeSet = analyzer.typeSets.empty();
     }
 
     public void propagate(DependencyType type) {
         if (typeSet != null && typeSet.hasType(type)) {
             return;
         }
-        if (pendingTypeSet == null) {
-            pendingTypeSet = new TypeSet(analyzer);
-        } else if (pendingTypeSet.hasType(type)) {
+        if (pendingTypeSet != null && pendingTypeSet.hasType(type)) {
             return;
         }
-        pendingTypeSet.addType(type);
-        pendingTypesAdded();
+        if (!analyzer.filterType(type.getValueType())) {
+            return;
+        }
+        addPendingTypes(analyzer.typeSets.ofSingle(type));
     }
 
     boolean addPendingTypes(TypeSet types) {
         if (types == null) {
             return false;
         }
-        // Can't just delegate to propagate, consider finding a way to improve performance of bulk operation
-        var hasChanges = false;
-        for (var type : types.getTypes()) {
-            if (typeSet != null && typeSet.hasType(type)) {
-                continue;
-            }
-            if (pendingTypeSet == null) {
-                pendingTypeSet = new TypeSet(analyzer);
-                pendingTypeSet.addType(type);
-            } else if (!pendingTypeSet.hasType(type)) {
-                pendingTypeSet.addType(type);
-            } else {
-                continue;
-            }
-            hasChanges = true;
+        types = analyzer.typeSets.diff(types, typeSet);
+        if (!types.hasAnyType()) {
+            return false;
         }
-        if (hasChanges) {
+        if (pendingTypeSet == null) {
+            pendingTypeSet = types;
             pendingTypesAdded();
+            return true;
+        } else {
+            var newTypeSet = analyzer.typeSets.union(pendingTypeSet, types);
+            if (newTypeSet != pendingTypeSet) {
+                pendingTypeSet = newTypeSet;
+                pendingTypesAdded();
+                return true;
+            }
+            return false;
         }
-        return hasChanges;
     }
 
     private void pendingTypesAdded() {
@@ -105,36 +103,19 @@ public class DependencyNode implements ValueDependencyInfo {
             return null;
         }
         pendingTypeSet = null;
-        TypeSet result = null;
-        for (var type : types.getTypes()) {
-            if (filter(type) && analyzer.filterType(type.getValueType())) {
-                if (result == null) {
-                    result = new TypeSet(analyzer);
-                }
-                result.addType(type);
-            }
+        if (typeFilter == null) {
+            return types;
         }
-        return result;
+
+        var result = analyzer.typeSets.filter(types, getFilter());
+        return result.hasAnyType() ? result : null;
     }
 
     void addPersistentTypes(TypeSet types) {
         if (types == null) {
             return;
         }
-        if (typeSet == null) {
-            typeSet = new TypeSet(analyzer);
-        }
-        for (var type : types.getTypes()) {
-            typeSet.addType(type);
-        }
-    }
-
-    boolean filter(DependencyType type) {
-        if (typeFilter == null) {
-            return true;
-        }
-
-        return getFilter().match(type);
+        typeSet = typeSet == null ? types : analyzer.typeSets.union(typeSet, types);
     }
 
     DependencyTypeFilter getFilter() {
@@ -226,7 +207,15 @@ public class DependencyNode implements ValueDependencyInfo {
 
     @Override
     public DependencyType[] getValues() {
-        return typeSet != null ? typeSet.getTypes() : TypeSet.EMPTY_TYPES;
+        if (typeSet == null) {
+            return TypeSet.EMPTY_TYPES;
+        }
+        var result = new DependencyType[typeSet.typeCount()];
+        var i = 0;
+        for (var type : typeSet) {
+            result[i++] = type;
+        }
+        return result;
     }
 
     @Override

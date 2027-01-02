@@ -87,6 +87,7 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
     private List<DependencyListener> listeners = new ArrayList<>();
     private ServiceRepository services;
     List<DependencyType> types = new ArrayList<>();
+    TypeSets typeSets = new TypeSets(this);
     private Map<ValueType, DependencyType.HeapObject> objectTypeMap = new HashMap<>();
     private Map<ValueType, DependencyType.ClassLiteral> classLiteralTypeMap = new HashMap<>();
     private Diagnostics diagnostics;
@@ -527,7 +528,7 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
 
     @Override
     public boolean isClassReachable(String className) {
-        return classCache.getCachedPreimages().contains(className);
+        return classCache.caches(className);
     }
 
     public FieldDependency linkField(FieldReference fieldRef) {
@@ -738,10 +739,9 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
             return;
         }
         if (node.typeSet != null) {
-            var types = node.typeSet.getTypes();
             for (var i = node.settledConsumerCount; i < end; ++i) {
                 var consumer = node.consumers.get(i);
-                for (var type : types) {
+                for (var type : node.typeSet) {
                     consumer.consume(type);
                 }
             }
@@ -769,10 +769,9 @@ public abstract class DependencyAnalyzer implements DependencyInfo {
                 node.addPersistentTypes(types);
                 if (node.consumers != null) {
                     var consumerCount = node.settledConsumerCount;
-                    var typeArray = types.getTypes();
                     for (var i = 0; i < consumerCount; ++i) {
                         var consumer = node.consumers.get(i);
-                        for (var type : typeArray) {
+                        for (var type : types) {
                             consumer.consume(type);
                         }
                     }

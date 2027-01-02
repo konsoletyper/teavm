@@ -16,73 +16,130 @@
 package org.teavm.dependency;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.BitSet;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.NoSuchElementException;
 import org.teavm.model.ValueType;
 
-class TypeSet {
-    private static final int SMALL_TYPES_THRESHOLD = 3;
+public class TypeSet implements Iterable<DependencyType> {
+    static final int BITS_IN_CHUNK = 2048;
+    static final int WORDS_IN_CHUNK = BITS_IN_CHUNK / Long.SIZE;
     static final DependencyType[] EMPTY_TYPES = new DependencyType[0];
-    private DependencyAnalyzer dependencyAnalyzer;
-    private int[] smallTypes;
-    private BitSet types;
-    private int typesCount;
+    private final DependencyAnalyzer dependencyAnalyzer;
+    final Chunk[] chunks;
+    private int size = -1;
 
-    TypeSet(DependencyAnalyzer dependencyAnalyzer) {
+    TypeSet(DependencyAnalyzer dependencyAnalyzer, Chunk[] chunks) {
         this.dependencyAnalyzer = dependencyAnalyzer;
+        this.chunks = chunks;
     }
 
-    void addType(DependencyType type) {
-        if (types == null) {
-            if (smallTypes == null) {
-                smallTypes = new int[] { type.index };
-                return;
-            }
+    public boolean contains(DependencyType type) {
+        var id = type.index;
+        var chunkIndex = id / BITS_IN_CHUNK;
+        if (chunkIndex >= chunks.length) {
+            return false;
         }
-        if (smallTypes != null) {
-            if (smallTypes.length == SMALL_TYPES_THRESHOLD) {
-                types = new BitSet(dependencyAnalyzer.types.size() * 2);
-                for (int existingType : smallTypes) {
-                    types.set(existingType);
+        var chunk = chunks[chunkIndex];
+        if (chunk == null) {
+            return false;
+        }
+        var indexInChunk = id % BITS_IN_CHUNK;
+        var wordIndex = indexInChunk / Long.SIZE;
+        var bitIndex = indexInChunk % Long.SIZE;
+        return ((chunk.data[wordIndex] >> bitIndex) & 1) == 1;
+    }
+
+    @Override
+    public Iterator<DependencyType> iterator() {
+        return new Iterator<>() {
+            int chunkIndex = -1;
+            Chunk chunk;
+            int wordInChunk = -1;
+            int bitInChunk;
+            boolean valid;
+            boolean done;
+
+            @Override
+            public boolean hasNext() {
+                fill();
+                return !done;
+            }
+
+            @Override
+            public DependencyType next() {
+                fill();
+                if (done) {
+                    throw new NoSuchElementException();
                 }
-                typesCount = smallTypes.length;
-                smallTypes = null;
-            } else {
-                smallTypes = Arrays.copyOf(smallTypes, smallTypes.length + 1);
-                smallTypes[smallTypes.length - 1] = type.index;
-                return;
+                var result = dependencyAnalyzer.types.get(chunkIndex * BITS_IN_CHUNK
+                        + wordInChunk * Long.SIZE + bitInChunk);
+                valid = false;
+                return result;
             }
-        }
-        types.set(type.index);
-        typesCount++;
-    }
 
-    DependencyType[] getTypes() {
-        if (this.types != null) {
-            DependencyType[] types = new DependencyType[this.types.cardinality()];
-            int j = 0;
-            for (int index = this.types.nextSetBit(0); index >= 0; index = this.types.nextSetBit(index + 1)) {
-                DependencyType type = dependencyAnalyzer.types.get(index);
-                types[j++] = type;
+            private void fill() {
+                if (valid) {
+                    return;
+                }
+                valid = true;
+                if (chunk == null) {
+                    nextChunk();
+                    if (!done) {
+                        nextWord();
+                        firstBit();
+                    }
+                } else {
+                    nextBit();
+                    if (bitInChunk >= Long.SIZE) {
+                        nextWord();
+                        if (wordInChunk >= WORDS_IN_CHUNK) {
+                            nextChunk();
+                            if (done) {
+                                return;
+                            }
+                            wordInChunk = -1;
+                            nextWord();
+                        }
+                        firstBit();
+                    }
+                }
             }
-            return types;
-        } else if (this.smallTypes != null) {
-            DependencyType[] types = new DependencyType[smallTypes.length];
-            for (int i = 0; i < types.length; ++i) {
-                DependencyType type = dependencyAnalyzer.types.get(smallTypes[i]);
-                types[i] = type;
+
+            private void firstBit() {
+                var word = chunk.data[wordInChunk];
+                bitInChunk = Long.numberOfTrailingZeros(word);
             }
-            return types;
-        } else {
-            return EMPTY_TYPES;
-        }
+
+            private void nextBit() {
+                var word = chunk.data[wordInChunk];
+                bitInChunk += 1 + Long.numberOfTrailingZeros(word >>> (bitInChunk + 1));
+            }
+
+            private void nextWord() {
+                while (++wordInChunk < WORDS_IN_CHUNK) {
+                    if (chunk.data[wordInChunk] != 0) {
+                        return;
+                    }
+                }
+            }
+
+            private void nextChunk() {
+                while (++chunkIndex < chunks.length) {
+                    chunk = chunks[chunkIndex];
+                    if (chunk != null) {
+                        return;
+                    }
+                }
+                done = true;
+            }
+        };
     }
 
     ValueType[] getValueTypes() {
         var result = new LinkedHashSet<ValueType>();
-        for (var type : getTypes()) {
+        for (var type : this) {
             result.add(type.getValueType());
         }
         return result.toArray(new ValueType[0]);
@@ -93,7 +150,7 @@ class TypeSet {
             return false;
         }
         var valueTypes = new HashSet<ValueType>();
-        for (var type : getTypes()) {
+        for (var type : this) {
             if (valueTypes.add(type.getValueType()) && valueTypes.size() > limit) {
                 return true;
             }
@@ -103,7 +160,7 @@ class TypeSet {
 
     ValueType[] getClassLiterals() {
         var result = new ArrayList<ValueType>();
-        for (var type : getTypes()) {
+        for (var type : this) {
             if (type instanceof DependencyType.ClassLiteral literal) {
                 result.add(literal.getClassType());
             }
@@ -112,15 +169,19 @@ class TypeSet {
     }
 
     boolean hasType(DependencyType type) {
-        if (smallTypes != null) {
-            for (int i = 0; i < smallTypes.length; ++i) {
-                if (smallTypes[i] == type.index) {
-                    return true;
-                }
-            }
+        var id = type.index;
+        var chunkIndex = id / BITS_IN_CHUNK;
+        if (chunkIndex >= chunks.length) {
             return false;
         }
-        return types != null && types.get(type.index);
+        var chunk = chunks[chunkIndex];
+        if (chunk == null) {
+            return false;
+        }
+        var indexInChunk = id % BITS_IN_CHUNK;
+        var wordIndex = indexInChunk / Long.SIZE;
+        var bitIndex = indexInChunk % Long.SIZE;
+        return ((chunk.data[wordIndex] >> bitIndex) & 1) == 1;
     }
 
     boolean hasType(ValueType type) {
@@ -129,7 +190,7 @@ class TypeSet {
             return heapObject != null && hasType(heapObject);
         }
         type = ArrayDegreeLimit.apply(type);
-        for (var candidate : getTypes()) {
+        for (var candidate : this) {
             if (candidate.getValueType().equals(type)) {
                 return true;
             }
@@ -138,18 +199,68 @@ class TypeSet {
     }
 
     boolean hasAnyType() {
-        return types != null || smallTypes != null;
-    }
-
-    TypeSet copy() {
-        TypeSet result = new TypeSet(dependencyAnalyzer);
-        result.types = types != null ? (BitSet) types.clone() : null;
-        result.smallTypes = smallTypes;
-        result.typesCount = typesCount;
-        return result;
+        return typeCount() > 0;
     }
 
     int typeCount() {
-        return smallTypes != null ? smallTypes.length : types != null ? typesCount : 0;
+        if (size < 0) {
+            var result = 0;
+            for (var chunk : chunks) {
+                if (chunk != null) {
+                    result += chunk.size();
+                }
+            }
+            size = result;
+        }
+        return size;
+    }
+
+    static class Chunk {
+        private static final long HASH_MULTIPLIER = 0x9E3779B97F4A7C15L;
+        long[] data;
+        int hash;
+        int size = -1;
+
+        Chunk(long[] data) {
+            this.data = data;
+            var hash = 0L;
+            for (var e : data) {
+                hash = (hash ^ e) * HASH_MULTIPLIER;
+                hash ^= hash >>> 32;
+            }
+            this.hash = (int) hash;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (obj == this) {
+                return true;
+            }
+            if (!(obj instanceof Chunk that)) {
+                return false;
+            }
+            for (var i = 0; i < data.length; ++i) {
+                if (that.data[i] != data[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        int size() {
+            if (size < 0) {
+                var result = 0;
+                for (var word : data) {
+                    result += Long.bitCount(word);
+                }
+                this.size = result;
+            }
+            return size;
+        }
     }
 }
